@@ -1,0 +1,46 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Frontend
+node_modules/
+frontend/.next/
+frontend/out/
+
+# Collected data: configs, snapshots, flows, logs, databases (never committed)
+data/
+snapshots/
+configs/
+flows/
+exports/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.pcap
+*.pcapng
+
+# Local operator files
+settings.local.toml
+register.local.yaml
+
+# OS and editor
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,73 @@
+# Collection specification
+
+> Part of Terminus, licensed under Apache-2.0. Read access only. [SAFETY.md](../SAFETY.md) overrides this document.
+
+## Purpose
+
+Collection gathers the two kinds of evidence Terminus analyses: device configurations, pulled with read-only access, and records of real traffic. It never changes a device and never sends traffic into the audited network.
+
+## The device gateway
+
+The only code that talks to network devices.
+
+**Inventory.** A list of devices from settings (and later NetBox): name, vendor and platform, management address, connection method, and the name of the credential to use. Credentials themselves come from the environment or a secrets store, looked up by name at connection time.
+
+**Connection methods.**
+
+| Platform | Method | Read operations allowed |
+| --- | --- | --- |
+| Palo Alto PAN-OS | XML API with an API key for a read-only admin role | Configuration *show* and *export* of the running configuration; operational *show* of zones, interfaces and routes |
+| Cisco ASA | SSH | `show running-config`, `show access-list`, `show nameif`, `show route`, `show version` |
+| Cisco IOS / IOS-XE | SSH | `show running-config`, `show ip access-lists`, `show ip interface brief`, `show ip route`, `show version` |
+| Cisco NX-OS | SSH | `show running-config`, `show ip access-lists`, `show interface brief`, `show ip route vrf all`, `show version` |
+| Juniper SRX / Junos | SSH (or NETCONF read-only RPCs) | `show configuration \| display set`, `show security zones`, `show route`, `show version` |
+
+The table above is the starting allowlist. It lives in a settings file, but the gateway also applies hard rules that settings cannot override.
+
+**Hard refusal rules.** Regardless of the allowlist, the gateway refuses any command or call that:
+- enters configuration, edit or exec escalation mode (`configure`, `conf t`, `edit`, `enable`, `request`, and the PAN-OS API's `set`, `edit`, `delete`, `move`, `rename`, `commit` actions);
+- saves, commits, writes, copies, deletes, reloads, clears, debugs or tests anything;
+- contains command chaining, pipes to anything other than the documented display filters, or shell escapes.
+
+**Session behaviour.** Disable paging with the read-only form the platform offers (`terminal pager 0`, `terminal length 0`, `set cli screen-length 0`) as a separately allowlisted session-setup command. Timeouts, retries and per-device rate limits come from settings. One session per device at a time.
+
+**Audit log.** Append-only. One record per command or API call: device, command, time, duration, outcome (sent, refused, failed). Never the credential, never the output.
+
+**Python libraries.** SSH through Netmiko or Scrapli; PAN-OS through plain HTTPS calls to its XML API; NETCONF through ncclient. All of them are imported only inside the gateway package, enforced by a lint rule and a test.
+
+## Redaction
+
+Applied to every configuration immediately after collection, before it is stored or analysed.
+
+- Per-vendor rules for password hashes, enable secrets, local user passwords, pre-shared keys, SNMP communities and v3 auth keys, RADIUS and TACACS keys, certificates and private keys, API keys, and BGP and OSPF authentication keys.
+- Each secret is replaced with a stable placeholder that keeps the config parseable by Batfish (for example `<redacted:snmp-community:1>`), so analysis still works.
+- A redaction report counts what was replaced, per type, without the values.
+- Tests use hand-written synthetic configs for each vendor that contain fake secrets, and prove none survive.
+
+## Config snapshots
+
+Each successful collection produces a snapshot: the redacted configs for all devices at one time, plus metadata (device, platform, time, hash). Snapshots are the input to analysis. Differences between snapshots are kept, so a newly opened rule can be traced to the day it appeared.
+
+## Traffic records
+
+Read from systems that already produce them. Terminus listens or reads; it never generates traffic.
+
+- **NetFlow v5/v9 and IPFIX.** A collector listens on a configurable UDP port for flow exports from routers, switches and firewalls. Records are normalised to: time, source and destination address and port, protocol, bytes, packets, exporter, and input and output interface where present.
+- **Firewall traffic logs over syslog.** Parsers for PAN-OS traffic logs, Cisco ASA connection messages, and Junos `RT_FLOW` session logs. These add the rule name or ID that matched, which is what lets Terminus flag allowlist entries that are never used.
+- **Zeek connection logs.** Read `conn.log` (TSV or JSON) from a directory Zeek writes to.
+
+All three feed one normalised flow model with a source tag, stored with a retention period from settings. Flow data is never committed and never leaves the deployment.
+
+## Settings
+
+Device inventory, allowlists, session-setup commands, timeouts, rate limits, collection schedule, flow listener ports, syslog parsers, and retention periods all live in a settings file with documented defaults. Credentials are referenced by name only.
+
+## Acceptance checklist
+
+- [ ] A command not on the allowlist is refused before anything is sent, and the refusal is logged.
+- [ ] Every configuration-mode, commit, write, reload, clear and debug command is refused for every vendor, even when added to the allowlist.
+- [ ] No module outside the gateway imports an SSH, NETCONF or device-API client, proven by lint and test.
+- [ ] No credential appears in any log, error, database row or API response.
+- [ ] No secret from the synthetic test configs survives redaction, and the redacted configs still parse in Batfish.
+- [ ] NetFlow v5, v9 and IPFIX, the three firewall log formats and Zeek `conn.log` all normalise to the same flow model.
+- [ ] Nothing in the collection layer sends a packet to the audited network apart from the read-only management sessions.
