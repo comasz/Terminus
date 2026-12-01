@@ -1,7 +1,7 @@
 """Settings loader.
 
 Every threshold, port list, schedule and retention period lives in a TOML
-settings file. Each value has a documented default in ``DEFAULTS_DOC`` and in
+settings file. Each value has a documented default in the dataclass definitions and in
 ``settings.example.toml``. Unknown keys and wrongly typed values are rejected so
 a typo can never silently fall back to a default. Credentials are never read
 from settings: they come from the environment, by name, at connection time.
