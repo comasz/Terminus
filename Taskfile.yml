@@ -1,0 +1,60 @@
+version: "3"
+
+vars:
+  VENV: .venv
+  PY: "{{.VENV}}/bin/python"
+
+tasks:
+  setup:
+    desc: Create the virtualenv, install dependencies, create .env from .env.example if missing
+    cmds:
+      - test -d {{.VENV}} || python3.12 -m venv {{.VENV}}
+      - "{{.PY}} -m pip install --quiet -e '.[dev]'"
+      - test -f .env || cp .env.example .env
+
+  test:
+    desc: Run all unit tests (synthetic data only, Batfish mocked)
+    cmds:
+      - "{{.PY}} -m pytest -m 'not integration'"
+
+  test-integration:
+    desc: Run tests that need a local Batfish service (skips when it is not running)
+    cmds:
+      - "{{.PY}} -m pytest -m integration"
+
+  lint:
+    desc: Ruff, mypy (strict) and the gateway import rule
+    cmds:
+      - "{{.PY}} -m ruff check ."
+      - "{{.PY}} -m ruff format --check ."
+      - "{{.PY}} -m mypy"
+      - task: check-gateway
+
+  format:
+    desc: Auto-format the code
+    cmds:
+      - "{{.PY}} -m ruff check --fix ."
+      - "{{.PY}} -m ruff format ."
+
+  check-secrets:
+    desc: Scan history, the working tree and staged changes for keys and tokens
+    cmds:
+      - gitleaks git --redact --no-banner .
+      - gitleaks git --redact --no-banner --pre-commit .
+      - gitleaks git --redact --no-banner --pre-commit --staged .
+      - "{{.PY}} scripts/check_secrets.py"
+
+  check-licences:
+    desc: List dependency licences and fail on any not allowed by the development guide
+    cmds:
+      - "{{.PY}} scripts/check_licences.py"
+
+  check-data:
+    desc: Fail if configs, flow data, logs, databases or exports are tracked by git
+    cmds:
+      - "{{.PY}} scripts/check_data.py"
+
+  check-gateway:
+    desc: Fail if any module outside the gateway imports an SSH, NETCONF or device-API client
+    cmds:
+      - "{{.PY}} scripts/check_gateway.py"

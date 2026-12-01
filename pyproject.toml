@@ -25,6 +25,7 @@ packages = ["src/terminus"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+pythonpath = ["scripts"]
 markers = [
   "integration: needs a local Batfish service; skipped when it is not running",
 ]
@@ -32,16 +33,17 @@ markers = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "src"
-files = ["src", "tests"]
+mypy_path = "src:scripts"
+files = ["src", "tests", "scripts"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
+"scripts/**" = ["S603", "S607", "S404", "T201"]
