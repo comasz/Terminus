@@ -24,11 +24,11 @@ frontend/.next/
 frontend/out/
 
 # Collected data: configs, snapshots, flows, logs, databases (never committed)
-data/
-snapshots/
-configs/
-flows/
-exports/
+/data/
+/snapshots/
+/configs/
+/flows/
+/exports/
 *.log
 *.db
 *.sqlite
