@@ -11,6 +11,22 @@ max_retries = 2
 min_seconds_between_commands = 1.0
 keep_raw_configs = false
 
+[gateway.allowlists]
+panos = ["config show", "config get", "export configuration", "op show zone", "op show interface all", "op show routing route", "op show system info"]
+asa = ["show running-config", "show access-list", "show nameif", "show route", "show version"]
+ios = ["show running-config", "show ip access-lists", "show ip interface brief", "show ip route", "show version"]
+nxos = ["show running-config", "show ip access-lists", "show interface brief", "show ip route vrf all", "show version"]
+junos = ["show configuration | display set", "show security zones", "show route", "show version"]
+
+# Pager-disabling commands sent once per session. Only the read-only pager forms are
+# accepted; anything else is refused whatever is listed here.
+[gateway.session_setup]
+panos = []
+asa = ["terminal pager 0"]
+ios = ["terminal length 0"]
+nxos = ["terminal length 0"]
+junos = ["set cli screen-length 0"]
+
 [analysis]
 high_risk_ports = [21, 23, 69, 135, 139, 445, 3389]
 management_ports = [22, 23, 161, 443, 8443]

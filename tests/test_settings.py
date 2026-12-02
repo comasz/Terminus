@@ -60,3 +60,8 @@ def test_invalid_settings_rejected(tmp_path: Path, text: str) -> None:
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(SettingsError):
         load_settings(tmp_path / "nope.toml")
+
+
+def test_gateway_allowlists_override(tmp_path: Path) -> None:
+    s = load_settings(write(tmp_path, '[gateway.allowlists]\nios = ["show version"]\n'))
+    assert s.gateway.allowlists == {"ios": ("show version",)}

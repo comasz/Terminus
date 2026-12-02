@@ -31,6 +31,71 @@ class CollectionSettings:
     keep_raw_configs: bool = False  # raw configs are kept only if the operator enables it
 
 
+def _default_allowlists() -> dict[str, tuple[str, ...]]:
+    # Starting allowlist from docs/01-collection-spec.md. PAN-OS entries name XML API
+    # requests as "<type> <action or operational command>".
+    return {
+        "panos": (
+            "config show",
+            "config get",
+            "export configuration",
+            "op show zone",
+            "op show interface all",
+            "op show routing route",
+            "op show system info",
+        ),
+        "asa": (
+            "show running-config",
+            "show access-list",
+            "show nameif",
+            "show route",
+            "show version",
+        ),
+        "ios": (
+            "show running-config",
+            "show ip access-lists",
+            "show ip interface brief",
+            "show ip route",
+            "show version",
+        ),
+        "nxos": (
+            "show running-config",
+            "show ip access-lists",
+            "show interface brief",
+            "show ip route vrf all",
+            "show version",
+        ),
+        "junos": (
+            "show configuration | display set",
+            "show security zones",
+            "show route",
+            "show version",
+        ),
+    }
+
+
+def _default_session_setup() -> dict[str, tuple[str, ...]]:
+    return {
+        "panos": (),  # the XML API does not page
+        "asa": ("terminal pager 0",),
+        "ios": ("terminal length 0",),
+        "nxos": ("terminal length 0",),
+        "junos": ("set cli screen-length 0",),
+    }
+
+
+@dataclass(frozen=True)
+class GatewaySettings:
+    """Per-vendor read allowlists (docs/01-collection-spec.md).
+
+    The gateway also applies hard refusal rules that these lists can never override:
+    adding a configuration-mode, write or reload command here does not make it sendable.
+    """
+
+    allowlists: dict[str, tuple[str, ...]] = field(default_factory=_default_allowlists)
+    session_setup: dict[str, tuple[str, ...]] = field(default_factory=_default_session_setup)
+
+
 @dataclass(frozen=True)
 class AnalysisSettings:
     """Thresholds for the finding families (docs/02-analysis-spec.md)."""
@@ -57,6 +122,7 @@ class Settings:
     """Top-level settings."""
 
     collection: CollectionSettings = field(default_factory=CollectionSettings)
+    gateway: GatewaySettings = field(default_factory=GatewaySettings)
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
     register_path: str = "register.local.yaml"  # location of the approved-flow register
