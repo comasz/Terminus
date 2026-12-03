@@ -94,6 +94,8 @@ class GatewaySettings:
 
     allowlists: dict[str, tuple[str, ...]] = field(default_factory=_default_allowlists)
     session_setup: dict[str, tuple[str, ...]] = field(default_factory=_default_session_setup)
+    audit_log_path: str = "data/audit/gateway-audit.jsonl"  # append-only, one JSON record per line
+    audit_command_max_length: int = 256  # longer commands are truncated in the audit record
 
 
 @dataclass(frozen=True)
