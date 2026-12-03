@@ -11,6 +11,12 @@ max_retries = 2
 min_seconds_between_commands = 1.0
 keep_raw_configs = false
 
+[gateway]
+# Append-only audit log: one JSON line per command (device, command, time, duration,
+# outcome). Never credentials, never command output.
+audit_log_path = "data/audit/gateway-audit.jsonl"
+audit_command_max_length = 256
+
 [gateway.allowlists]
 panos = ["config show", "config get", "export configuration", "op show zone", "op show interface all", "op show routing route", "op show system info"]
 asa = ["show running-config", "show access-list", "show nameif", "show route", "show version"]
