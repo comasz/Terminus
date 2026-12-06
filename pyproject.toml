@@ -9,7 +9,9 @@ description = "A read-only auditor for on-premises network boundaries."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
-dependencies = []
+dependencies = [
+  "paramiko>=3.4,<5",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -17,6 +19,7 @@ dev = [
   "pytest-cov>=5",
   "mypy>=1.10",
   "ruff>=0.5",
+  "types-paramiko>=3.4",
 ]
 
 [tool.hatch.build.targets.wheel]

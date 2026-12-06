@@ -85,6 +85,18 @@ def _default_session_setup() -> dict[str, tuple[str, ...]]:
 
 
 @dataclass(frozen=True)
+class SshSettings:
+    """How the gateway's SSH transport behaves (docs/01-collection-spec.md)."""
+
+    # OpenSSH-format file of the device host keys the operator has verified. Devices whose
+    # key is missing from it, or differs, are never connected to. No system file is read.
+    known_hosts_path: str = "data/ssh/known_hosts"
+    max_output_bytes: int = 33_554_432  # a command whose output grows past this is aborted
+    terminal_width: int = 511  # pseudo-terminal width; commands must be shorter than this
+    prompt_settle_seconds: float = 0.3  # quiet time after a prompt before output counts as done
+
+
+@dataclass(frozen=True)
 class GatewaySettings:
     """Per-vendor read allowlists (docs/01-collection-spec.md).
 
@@ -96,6 +108,7 @@ class GatewaySettings:
     session_setup: dict[str, tuple[str, ...]] = field(default_factory=_default_session_setup)
     audit_log_path: str = "data/audit/gateway-audit.jsonl"  # append-only, one JSON record per line
     audit_command_max_length: int = 256  # longer commands are truncated in the audit record
+    ssh: SshSettings = field(default_factory=SshSettings)
 
 
 @dataclass(frozen=True)

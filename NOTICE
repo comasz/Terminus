@@ -3,9 +3,21 @@ Copyright 2026 The Terminus Authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This product includes no third-party code at this time. When third-party
-code, styles or assets are added under a compatible licence, list each one
-here with its name, licence and copyright notice.
+This product includes no third-party code. It depends on the libraries below,
+which are installed separately and used unmodified. When third-party code,
+styles or assets are added under a compatible licence, list each one here with
+its name, licence and copyright notice.
+
+Paramiko
+  SSH2 protocol library, used only inside the device gateway for SSH access.
+  Licence: GNU Lesser General Public License, version 2.1.
+  Copyright (C) Robey Pointer, Jeff Forcier and other Paramiko contributors.
+  https://github.com/paramiko/paramiko
+  Paramiko is not modified, bundled or statically linked: it is installed from
+  PyPI as a separate package, and you may replace it with another version.
+
+All other runtime dependencies (cryptography, bcrypt, PyNaCl, cffi, pycparser
+and invoke) are under permissive licences (Apache-2.0, BSD or MIT).
 
 Names of network vendors, products and projects mentioned
 in this project are trademarks of their respective owners and are used only to

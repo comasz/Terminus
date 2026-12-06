@@ -33,7 +33,13 @@ The table above is the starting allowlist. It lives in a settings file, but the 
 
 **Audit log.** Append-only. One record per command or API call: device, command, time, duration, outcome (sent, refused, failed). Never the credential, never the output.
 
-**Python libraries.** SSH through Netmiko or Scrapli; PAN-OS through plain HTTPS calls to its XML API; NETCONF through ncclient. All of them are imported only inside the gateway package, enforced by a lint rule and a test.
+**SSH transport.** SSH uses Paramiko, driving a plain interactive shell. Netmiko and Scrapli are not used: their platform drivers send their own commands (`enable`, pager and terminal-width settings, `exit`) outside the allowlist and the audit log, and the gateway needs every byte on the wire to be a command it approved. The transport therefore opens the shell with no commands of its own, writes only an approved command and a newline, and re-checks every command against the policy itself, so calling it directly cannot bypass the allowlist. It also:
+- verifies the device host key against an OpenSSH `known_hosts` file the operator maintains (`[gateway.ssh] known_hosts_path`). Unknown or changed keys are rejected, a missing file is an error, the SSH agent and default key files are never used, and no setting turns this off;
+- refuses a session that opens in configuration mode (for example `host(config)#` or a Junos `user@host#` prompt);
+- ends the session on a pager prompt, a prompt that does not return, output beyond `max_output_bytes`, or a closed channel, and never sends a key to a pager;
+- reports a device error line (such as `% Invalid input`) as a failed command instead of returning it as configuration text.
+
+**Python libraries.** SSH through Paramiko; PAN-OS through plain HTTPS calls to its XML API; NETCONF through ncclient. All of them are imported only inside the gateway package, enforced by a lint rule and a test. Paramiko is LGPL-2.1, so it stays an unmodified, separately installed dependency and is listed in NOTICE.
 
 ## Redaction
 

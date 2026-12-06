@@ -141,6 +141,16 @@ class CommandPolicy:
             return Decision(False, Reason.NOT_ALLOWLISTED, norm)
         return Decision(True)
 
+    def is_sendable(self, vendor: Vendor | str, command: str) -> bool:
+        """True for an allowlisted read command or an allowlisted pager-setup command.
+
+        Transports call this as an independent last check, so a command can never reach a
+        device by calling a transport directly instead of going through a session.
+        """
+        return (
+            self.check(vendor, command).allowed or self.check_session_setup(vendor, command).allowed
+        )
+
     def _hard_rules(self, vendor: Vendor, base: str, stages: list[str]) -> Reason | None:
         words = base.split()
         if vendor is Vendor.PANOS:

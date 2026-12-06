@@ -17,6 +17,15 @@ keep_raw_configs = false
 audit_log_path = "data/audit/gateway-audit.jsonl"
 audit_command_max_length = 256
 
+# SSH transport (Cisco ASA / IOS / NX-OS and Junos). Host keys are always verified.
+[gateway.ssh]
+# OpenSSH known_hosts file holding the device host keys you have verified yourself.
+# A device whose key is missing from it, or has changed, is never connected to.
+known_hosts_path = "data/ssh/known_hosts"
+max_output_bytes = 33554432
+terminal_width = 511
+prompt_settle_seconds = 0.3
+
 [gateway.allowlists]
 panos = ["config show", "config get", "export configuration", "op show zone", "op show interface all", "op show routing route", "op show system info"]
 asa = ["show running-config", "show access-list", "show nameif", "show route", "show version"]

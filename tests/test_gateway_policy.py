@@ -142,3 +142,29 @@ def test_default_allowlists_have_no_problems() -> None:
 def test_allowlist_problems_reports_dead_entries() -> None:
     gw = GatewaySettings(allowlists={"ios": ("show version", "reload")})
     assert allowlist_problems(gw) == {"ios": ["reload"]}
+
+
+@pytest.mark.parametrize(
+    ("vendor", "command", "expected"),
+    [
+        (Vendor.IOS, "show version", True),
+        (Vendor.IOS, "terminal length 0", True),
+        (Vendor.JUNOS, "set cli screen-length 0", True),
+        (Vendor.JUNOS, "terminal length 0", False),
+        (Vendor.IOS, "configure terminal", False),
+        (Vendor.IOS, "show tech-support", False),
+        (Vendor.IOS, "show version\nreload", False),
+        ("nonsense", "show version", False),
+    ],
+)
+def test_is_sendable_covers_read_commands_and_pager_setup(
+    vendor: Vendor | str, command: str, expected: bool
+) -> None:
+    assert POLICY.is_sendable(vendor, command) is expected
+
+
+def test_is_sendable_agrees_with_the_two_checks() -> None:
+    for vendor, command in ALLOWED + [(Vendor.IOS, "terminal length 0")]:
+        assert POLICY.is_sendable(vendor, command)
+    for command in MODE_AND_WRITE:
+        assert not POLICY.is_sendable(Vendor.IOS, command)
