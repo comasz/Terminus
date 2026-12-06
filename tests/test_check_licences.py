@@ -1,6 +1,10 @@
+from pathlib import Path
+
 import pytest
 
 import check_licences as cl
+
+NOTICE = Path(__file__).parent.parent / "NOTICE"
 
 
 @pytest.mark.parametrize(
@@ -38,4 +42,13 @@ def test_installed_closure_passes() -> None:
     dists = cl.closure()
     assert "pytest" in dists
     licences = {n: cl.licence_of(d) for n, d in dists.items() if n != "terminus"}
-    assert cl.evaluate(licences, "") == []
+    # The repository's own NOTICE must list every LGPL dependency (Paramiko).
+    assert cl.evaluate(licences, NOTICE.read_text(encoding="utf-8")) == []
+
+
+def test_paramiko_is_listed_in_notice() -> None:
+    assert "paramiko" in cl.closure()
+    assert cl.evaluate({"paramiko": "LGPL-2.1"}, NOTICE.read_text(encoding="utf-8")) == []
+    assert cl.evaluate({"paramiko": "LGPL-2.1"}, "") == [
+        "paramiko: LGPL dependency is not listed in NOTICE"
+    ]
