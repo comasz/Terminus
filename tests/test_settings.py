@@ -65,3 +65,32 @@ def test_missing_file(tmp_path: Path) -> None:
 def test_gateway_allowlists_override(tmp_path: Path) -> None:
     s = load_settings(write(tmp_path, '[gateway.allowlists]\nios = ["show version"]\n'))
     assert s.gateway.allowlists == {"ios": ("show version",)}
+
+
+def test_ssh_defaults_verify_host_keys_from_a_local_file() -> None:
+    ssh = Settings().gateway.ssh
+    assert ssh.known_hosts_path == "data/ssh/known_hosts"
+    assert ssh.max_output_bytes > 0
+    assert ssh.terminal_width > 0
+    assert ssh.prompt_settle_seconds > 0
+
+
+def test_ssh_partial_override_keeps_other_defaults(tmp_path: Path) -> None:
+    s = load_settings(write(tmp_path, '[gateway.ssh]\nknown_hosts_path = "data/hosts"\n'))
+    assert s.gateway.ssh.known_hosts_path == "data/hosts"
+    assert s.gateway.ssh.max_output_bytes == Settings().gateway.ssh.max_output_bytes
+    assert s.gateway.audit_command_max_length == 256
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[gateway.ssh]\nstrict_host_key_checking = false\n",
+        '[gateway.ssh]\nmax_output_bytes = "big"\n',
+        "[gateway.ssh]\nterminal_width = 80.5\n",
+        "[gateway]\nssh = 3\n",
+    ],
+)
+def test_invalid_ssh_settings_rejected(tmp_path: Path, text: str) -> None:
+    with pytest.raises(SettingsError):
+        load_settings(write(tmp_path, text))
