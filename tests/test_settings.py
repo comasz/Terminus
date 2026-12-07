@@ -94,3 +94,33 @@ def test_ssh_partial_override_keeps_other_defaults(tmp_path: Path) -> None:
 def test_invalid_ssh_settings_rejected(tmp_path: Path, text: str) -> None:
     with pytest.raises(SettingsError):
         load_settings(write(tmp_path, text))
+
+
+def test_panos_api_defaults_use_the_system_trust_store() -> None:
+    api = Settings().gateway.panos_api
+    assert api.ca_file_path == ""
+    assert api.max_output_bytes > 0
+
+
+def test_panos_api_partial_override_keeps_other_defaults(tmp_path: Path) -> None:
+    s = load_settings(write(tmp_path, '[gateway.panos_api]\nca_file_path = "data/ca.pem"\n'))
+    assert s.gateway.panos_api.ca_file_path == "data/ca.pem"
+    assert s.gateway.panos_api.max_output_bytes == Settings().gateway.panos_api.max_output_bytes
+    assert s.gateway.ssh == Settings().gateway.ssh
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[gateway.panos_api]\nverify_tls = false\n",
+        "[gateway.panos_api]\nverify = false\n",
+        '[gateway.panos_api]\nscheme = "http"\n',
+        '[gateway.panos_api]\nmethod = "POST"\n',
+        "[gateway.panos_api]\nca_file_path = 3\n",
+        '[gateway.panos_api]\nmax_output_bytes = "big"\n',
+        "[gateway]\npanos_api = 3\n",
+    ],
+)
+def test_invalid_panos_api_settings_rejected(tmp_path: Path, text: str) -> None:
+    with pytest.raises(SettingsError):
+        load_settings(write(tmp_path, text))

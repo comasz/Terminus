@@ -39,7 +39,23 @@ The table above is the starting allowlist. It lives in a settings file, but the 
 - ends the session on a pager prompt, a prompt that does not return, output beyond `max_output_bytes`, or a closed channel, and never sends a key to a pager;
 - reports a device error line (such as `% Invalid input`) as a failed command instead of returning it as configuration text.
 
-**Python libraries.** SSH through Paramiko; PAN-OS through plain HTTPS calls to its XML API; NETCONF through ncclient. All of them are imported only inside the gateway package, enforced by a lint rule and a test. Paramiko is LGPL-2.1, so it stays an unmodified, separately installed dependency and is listed in NOTICE.
+**PAN-OS API transport.** PAN-OS is read through its XML API over HTTPS, using the Python standard library (`http.client`), so it adds no dependency. The API key comes from the credential store (`TERMINUS_CRED_<NAME>_API_KEY`) and is sent in the `X-PAN-KEY` header, never in the URL, so it cannot appear in a log line or an error. The transport re-checks every command against the policy itself and turns it into a request only if it has one of three shapes:
+
+| Command | Request |
+| --- | --- |
+| `config show <xpath>` or `config get <xpath>` | `type=config` with `action=show` or `action=get` |
+| `export configuration` | `type=export&category=configuration` |
+| `op show <words>` | `type=op` with the words as one chain of nested elements under `<show>` |
+
+The xpath must be a plain element path that starts at `/config`, with `[@name='...']` predicates and no spaces; the words of an operational command are fixed element names (`op show interface all` becomes `<show><interface>all</interface></show>`). The command text is never passed through as query or XML text, so it cannot add a parameter, an action or a second element. Anything else is refused even if an allowlist entry matches it: `op ping`, `export certificate` and `export device-state` are examples. Before sending, the encoded query is parsed back and must be exactly one of those shapes in canonical form, with no repeated or extra parameter. Requests are always `GET`. The transport also:
+- verifies the certificate chain and the host name on every connection, against the operating system's trust store or, when `[gateway.panos_api] ca_file_path` is set, only against that PEM file. No setting turns verification off, plain HTTP is never used, redirects are never followed and environment proxy settings are ignored;
+- reads the response against the command timeout and the `max_output_bytes` limit, and rejects a body that ends before its declared length, a response that is not complete and well-formed XML, and any document type declaration;
+- accepts a response only if its HTTP status is 200 and it reports `status="success"` (or, for an export, is the `<config>` document itself). A device error is reported by its numeric code only, never by its message;
+- sends nothing when `connect` is called. Every request is a command in the audit log, so an unreachable device, a rejected certificate or a rejected key is recorded as a failed command.
+
+The text it returns is the device's raw response. Redaction is the next step in collection.
+
+**Python libraries.** SSH through Paramiko; PAN-OS through plain HTTPS calls to its XML API (standard library only); NETCONF through ncclient. All of them are imported only inside the gateway package, enforced by a lint rule and a test. Paramiko is LGPL-2.1, so it stays an unmodified, separately installed dependency and is listed in NOTICE.
 
 ## Redaction
 
