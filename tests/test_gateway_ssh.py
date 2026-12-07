@@ -14,20 +14,23 @@ from terminus.gateway.policy import CommandPolicy, Vendor
 from terminus.gateway.session import Clock, CommandFailed, CommandRefused, Device, Gateway
 from terminus.gateway.ssh import (
     ChannelClosed,
-    CommandNotApproved,
-    CommandTimeout,
     ConfigurationModePrompt,
-    DeviceRejectedCommand,
-    NotConnected,
-    OutputTooLarge,
     PagerDetected,
     PromptNotFound,
     SshTransport,
-    TransportConfigError,
-    UnsafeCommand,
     clean_terminal_text,
     connect_with_paramiko,
     is_configuration_prompt,
+)
+from terminus.gateway.transport import (
+    CommandNotApproved,
+    CommandTimeout,
+    DeviceRejectedCommand,
+    NotConnected,
+    OutputTooLarge,
+    TransportConfigError,
+    TransportError,
+    UnsafeCommand,
 )
 from terminus.settings import CollectionSettings, GatewaySettings, Settings, SshSettings
 
@@ -294,7 +297,7 @@ def test_prompt_split_across_chunks_is_still_found() -> None:
 def test_connect_twice_is_an_error() -> None:
     rig = Rig()
     rig.connect()
-    with pytest.raises(ssh.TransportError):
+    with pytest.raises(TransportError):
         rig.transport.connect(10.0)
 
 

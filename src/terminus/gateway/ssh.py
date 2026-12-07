@@ -34,33 +34,24 @@ import paramiko
 
 from terminus.gateway.credentials import Credential
 from terminus.gateway.policy import CommandPolicy, Vendor
-from terminus.gateway.session import GatewayError
+from terminus.gateway.transport import (
+    CommandNotApproved,
+    CommandTimeout,
+    DeviceRejectedCommand,
+    NotConnected,
+    OutputTooLarge,
+    TransportConfigError,
+    TransportError,
+    UnsafeCommand,
+    validate_host,
+    validate_port,
+)
 from terminus.settings import SshSettings
 
 DEFAULT_PORT = 22
 _CHUNK = 4096
 _TAIL_BYTES = 1024  # how much of the end of the output is inspected for a prompt
 _MAX_DRAIN_READS = 64
-
-
-class TransportError(GatewayError):
-    """Base class for transport failures."""
-
-
-class TransportConfigError(TransportError, ValueError):
-    """The transport was built with an unusable target, credential or setting."""
-
-
-class UnsafeCommand(TransportError):
-    """The command is not a single printable ASCII line; nothing was written."""
-
-
-class CommandNotApproved(TransportError):
-    """The command policy would not send this command; nothing was written."""
-
-
-class NotConnected(TransportError):
-    """The transport is not connected."""
 
 
 class ConfigurationModePrompt(TransportError):
@@ -71,24 +62,12 @@ class PromptNotFound(TransportError):
     """No device prompt appeared after login."""
 
 
-class CommandTimeout(TransportError):
-    """The prompt did not return in time; the session was closed."""
-
-
 class ChannelClosed(TransportError):
     """The device closed the channel; the session was closed."""
 
 
-class OutputTooLarge(TransportError):
-    """The output grew past the configured cap; the session was closed."""
-
-
 class PagerDetected(TransportError):
     """The device is paging its output despite the session setup; the session was closed."""
-
-
-class DeviceRejectedCommand(TransportError):
-    """The device answered with an error instead of output."""
 
 
 class SshChannel(Protocol):
@@ -216,16 +195,8 @@ class SshTransport:
     ) -> None:
         if vendor is Vendor.PANOS:
             raise TransportConfigError("PAN-OS is reached through its API, not SSH")
-        if (
-            not host
-            or len(host) > 253
-            or not host.isascii()
-            or not host.isprintable()
-            or " " in host
-        ):
-            raise TransportConfigError("invalid host")
-        if not 1 <= port <= 65535:
-            raise TransportConfigError("invalid port")
+        validate_host(host)
+        validate_port(port)
         if not credential.username or not credential.password:
             raise TransportConfigError(
                 f"credential {credential.name!r} needs a username and password for SSH"
