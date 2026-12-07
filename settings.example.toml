@@ -26,6 +26,13 @@ max_output_bytes = 33554432
 terminal_width = 511
 prompt_settle_seconds = 0.3
 
+# PAN-OS XML API transport. Always HTTPS with the certificate chain and host name verified.
+[gateway.panos_api]
+# PEM file with the CA certificate (or the firewall's own certificate) you trust for the
+# management interface. Empty uses the operating system's trust store.
+ca_file_path = ""
+max_output_bytes = 33554432
+
 [gateway.allowlists]
 panos = ["config show", "config get", "export configuration", "op show zone", "op show interface all", "op show routing route", "op show system info"]
 asa = ["show running-config", "show access-list", "show nameif", "show route", "show version"]

@@ -97,6 +97,21 @@ class SshSettings:
 
 
 @dataclass(frozen=True)
+class PanosApiSettings:
+    """How the gateway's PAN-OS XML API transport behaves (docs/01-collection-spec.md).
+
+    The connection is always HTTPS with the certificate chain and host name verified; no
+    setting turns that off.
+    """
+
+    # PEM file holding the CA certificate (or the firewall's own certificate) that the
+    # operator trusts for the management interface. Empty means the operating system's
+    # trust store. When set, only this file is trusted.
+    ca_file_path: str = ""
+    max_output_bytes: int = 33_554_432  # a response that grows past this is aborted
+
+
+@dataclass(frozen=True)
 class GatewaySettings:
     """Per-vendor read allowlists (docs/01-collection-spec.md).
 
@@ -109,6 +124,7 @@ class GatewaySettings:
     audit_log_path: str = "data/audit/gateway-audit.jsonl"  # append-only, one JSON record per line
     audit_command_max_length: int = 256  # longer commands are truncated in the audit record
     ssh: SshSettings = field(default_factory=SshSettings)
+    panos_api: PanosApiSettings = field(default_factory=PanosApiSettings)
 
 
 @dataclass(frozen=True)
