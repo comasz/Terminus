@@ -517,6 +517,52 @@ def test_a_permissive_allowlist_cannot_unlock_state_changing_commands(vendor: Ve
     assert rig.shell.written == []
 
 
+# Commands that would send traffic, open a connection or capture packets from the device,
+# plus abbreviations and a bare address that a CLI may treat as a connection.
+PROBING_COMMANDS = [
+    "ping 192.0.2.1",
+    "ping vrf management 192.0.2.1",
+    "traceroute 192.0.2.1",
+    "telnet 192.0.2.1",
+    "ssh -l admin 192.0.2.1",
+    "tftp 192.0.2.1 x",
+    "scp x admin@example.com:y",
+    "nslookup example.com",
+    "monitor traffic interface ge-0/0/0",
+    "capture cap1 interface inside",
+    "ethanalyzer local interface mgmt",
+    "packet-tracer input inside tcp 192.0.2.1 1 198.51.100.1 80",
+    "pi 192.0.2.1",
+    "tel 192.0.2.1",
+    "192.0.2.1",
+    "example.com",
+]
+
+
+@pytest.mark.parametrize("vendor", SSH_VENDORS)
+@pytest.mark.parametrize("command", PROBING_COMMANDS)
+def test_probing_commands_never_reach_the_wire(vendor: Vendor, command: str) -> None:
+    rig = Rig(vendor)
+    rig.connect()
+    with pytest.raises(CommandNotApproved):
+        rig.transport.run(command, 5.0)
+    assert rig.shell.written == []
+
+
+@pytest.mark.parametrize("vendor", SSH_VENDORS)
+def test_a_permissive_allowlist_cannot_make_the_shell_probe_the_network(vendor: Vendor) -> None:
+    listed = tuple(PROBING_COMMANDS) + tuple(c.split()[0] for c in PROBING_COMMANDS)
+    permissive = GatewaySettings(
+        allowlists={vendor.value: listed}, session_setup={vendor.value: listed}
+    )
+    rig = Rig(vendor, gateway_settings=permissive)
+    rig.connect()
+    for command in PROBING_COMMANDS:
+        with pytest.raises(CommandNotApproved):
+            rig.transport.run(command, 5.0)
+    assert rig.shell.written == []
+
+
 def test_session_setup_commands_of_another_vendor_are_not_approved() -> None:
     rig = Rig(Vendor.JUNOS)
     rig.connect()

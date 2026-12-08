@@ -539,32 +539,35 @@ def test_a_permissive_allowlist_cannot_unlock_state_changing_commands(command: s
     assert rig.fetcher.requests == []
 
 
-@pytest.mark.parametrize(
-    "command",
-    [
-        "op ping host 192.0.2.1",
-        "op traceroute 192.0.2.1",
-        "op ssh host",
-        "op telnet host",
-        "op tftp export",
-        "op scp export x",
-        "op grep pattern",
-        "op show-not",
-        "export certificate",
-        "export device-state",
-        "export tech-support",
-        "export configuration include-key yes",
-        "export log",
-        "config show",
-        "config get",
-        "config show /config/devices extra",
-        "ping 192.0.2.1",
-        "user-id",
-        "report",
-        "log",
-        "version",
-    ],
-)
+# Commands with none of the three request shapes. The policy refuses most of them itself
+# (a probe, or not "op show" / "export configuration"); the mapper must refuse all of them
+# even when the policy has stopped judging.
+OTHER_REQUEST_TYPES = [
+    "op ping host 192.0.2.1",
+    "op traceroute 192.0.2.1",
+    "op ssh host",
+    "op telnet host",
+    "op tftp export",
+    "op scp export x",
+    "op grep pattern",
+    "op show-not",
+    "export certificate",
+    "export device-state",
+    "export tech-support",
+    "export configuration include-key yes",
+    "export log",
+    "config show",
+    "config get",
+    "config show /config/devices extra",
+    "ping 192.0.2.1",
+    "user-id",
+    "report",
+    "log",
+    "version",
+]
+
+
+@pytest.mark.parametrize("command", OTHER_REQUEST_TYPES)
 def test_a_permissive_allowlist_cannot_make_the_mapper_send_other_request_types(
     command: str,
 ) -> None:
@@ -574,6 +577,27 @@ def test_a_permissive_allowlist_cannot_make_the_mapper_send_other_request_types(
     with pytest.raises(TransportError):
         rig.transport.run(command, 5.0)
     assert rig.fetcher.requests == []
+
+
+class ApproveEverything(CommandPolicy):
+    """A policy that has stopped judging, to show the mapper does not depend on it."""
+
+    def is_sendable(self, vendor: Vendor | str, command: str) -> bool:
+        return True
+
+
+@pytest.mark.parametrize("command", OTHER_REQUEST_TYPES)
+def test_the_mapper_refuses_other_request_types_even_if_the_policy_approves_everything(
+    command: str,
+) -> None:
+    fetcher = FakeFetcher()
+    transport = PanosApiTransport(
+        HOST, CRED, ApproveEverything(GatewaySettings()), PanosApiSettings(), fetcher=fetcher
+    )
+    transport.connect(10.0)
+    with pytest.raises(UnsupportedCommand):
+        transport.run(command, 5.0)
+    assert fetcher.requests == []
 
 
 @pytest.mark.parametrize("char", ["\x00", "\n", "\r", "\t", "\x1b", "\x7f", "é", " "])
