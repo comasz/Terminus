@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from terminus.gateway.audit import AuditLog
-from terminus.gateway.policy import CommandPolicy, Vendor
+from terminus.gateway.policy import CommandPolicy, Reason, Vendor
 from terminus.gateway.session import (
     Clock,
     CommandFailed,
@@ -16,7 +16,7 @@ from terminus.gateway.session import (
     SessionBusy,
     SessionClosed,
 )
-from terminus.settings import CollectionSettings, Settings
+from terminus.settings import CollectionSettings, GatewaySettings, Settings
 
 
 class FakeTransport:
@@ -63,18 +63,21 @@ def _rows(path: Path) -> list[dict[str, object]]:
 
 
 def _make(
-    tmp_path: Path, transport: FakeTransport, vendor: Vendor = Vendor.IOS
+    tmp_path: Path,
+    transport: FakeTransport,
+    vendor: Vendor = Vendor.IOS,
+    gateway: GatewaySettings | None = None,
 ) -> tuple[Session, FakeClock, Path]:
-    settings = Settings()
+    gateway = gateway or Settings().gateway
     clock = FakeClock()
     audit = AuditLog(tmp_path / "audit.jsonl")
     session = Session(
         Device("fw1.example.com", vendor),
         transport,
-        CommandPolicy(settings.gateway),
+        CommandPolicy(gateway),
         audit,
         CollectionSettings(max_retries=2, min_seconds_between_commands=1.0),
-        settings.gateway.session_setup[vendor.value],
+        gateway.session_setup[vendor.value],
         clock.clock(),
     )
     return session, clock, audit.path
@@ -113,6 +116,38 @@ def test_refused_command_never_reaches_transport(
         assert transport.sent == before
     assert _rows(log)[-1]["outcome"] == "refused"
     assert _rows(log)[-1]["command"] == command
+
+
+@pytest.mark.parametrize(
+    ("vendor", "command", "reason"),
+    [
+        (Vendor.IOS, "ping 192.0.2.1", Reason.PROBING),
+        (Vendor.ASA, "traceroute 192.0.2.1", Reason.PROBING),
+        (Vendor.NXOS, "telnet 192.0.2.1", Reason.PROBING),
+        (Vendor.JUNOS, "ssh admin@example.com", Reason.PROBING),
+        (Vendor.JUNOS, "monitor traffic interface ge-0/0/0", Reason.PROBING),
+        (Vendor.ASA, "packet-tracer input inside tcp 192.0.2.1 1 198.51.100.1 80", Reason.PROBING),
+        (Vendor.PANOS, "op ping host 192.0.2.1", Reason.PROBING),
+        (Vendor.IOS, "pi 192.0.2.1", Reason.NOT_A_READ_COMMAND),
+        (Vendor.IOS, "192.0.2.1", Reason.NOT_A_READ_COMMAND),
+        (Vendor.PANOS, "export certificate", Reason.NOT_A_READ_COMMAND),
+    ],
+)
+def test_probing_is_refused_and_audited_even_when_an_operator_allowlists_it(
+    tmp_path: Path, vendor: Vendor, command: str, reason: Reason
+) -> None:
+    gateway = GatewaySettings(allowlists={vendor.value: (command.split()[0], command)})
+    transport = FakeTransport()
+    session, _, log = _make(tmp_path, transport, vendor, gateway)
+    with session:
+        sent_before = list(transport.sent)
+        with pytest.raises(CommandRefused) as refused:
+            session.execute(command)
+        assert refused.value.reason is reason
+        assert transport.sent == sent_before
+    row = _rows(log)[-1]
+    assert row["outcome"] == "refused"
+    assert row["detail"] == reason.value
 
 
 def test_rate_limit_spaces_commands(tmp_path: Path) -> None:

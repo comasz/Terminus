@@ -34,7 +34,7 @@ ca_file_path = ""
 max_output_bytes = 33554432
 
 [gateway.allowlists]
-panos = ["config show", "config get", "export configuration", "op show zone", "op show interface all", "op show routing route", "op show system info"]
+panos = ["config show", "config get", "export configuration", "op show interface all", "op show routing route", "op show system info"]
 asa = ["show running-config", "show access-list", "show nameif", "show route", "show version"]
 ios = ["show running-config", "show ip access-lists", "show ip interface brief", "show ip route", "show version"]
 nxos = ["show running-config", "show ip access-lists", "show interface brief", "show ip route vrf all", "show version"]

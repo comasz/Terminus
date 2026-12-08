@@ -301,12 +301,28 @@ MAPPING = [
         (("type", "op"), ("cmd", "<show><routing><route></route></routing></show>")),
         Expect.RESPONSE,
     ),
-    (
-        "op show zone",
-        (("type", "op"), ("cmd", "<show><zone></zone></show>")),
-        Expect.RESPONSE,
-    ),
 ]  # fmt: skip
+
+
+def test_every_default_allowlist_entry_is_a_request_the_mapper_can_build() -> None:
+    # A default entry the mapper cannot turn into a request would never be sent at all.
+    for entry in Settings().gateway.allowlists["panos"]:
+        command = f"{entry} {XPATH}" if entry.startswith("config ") else entry
+        assert build_call(command).params
+
+
+def test_zones_are_read_from_the_configuration_tree_with_the_default_allowlist() -> None:
+    # There is no "op show zone": zones live in the configuration, which config show reads.
+    zones = f"{XPATH}/zone"
+    rig = Rig()
+    rig.run(f"config show {zones}")
+    (request,) = rig.fetcher.requests
+    assert dict(parse_qsl(urlsplit(request.target).query)) == {
+        "type": "config",
+        "action": "show",
+        "xpath": zones,
+    }
+    assert not rig.policy.is_sendable(Vendor.PANOS, "op show zone")
 
 
 @pytest.mark.parametrize(("command", "params", "expect"), MAPPING)
@@ -539,32 +555,35 @@ def test_a_permissive_allowlist_cannot_unlock_state_changing_commands(command: s
     assert rig.fetcher.requests == []
 
 
-@pytest.mark.parametrize(
-    "command",
-    [
-        "op ping host 192.0.2.1",
-        "op traceroute 192.0.2.1",
-        "op ssh host",
-        "op telnet host",
-        "op tftp export",
-        "op scp export x",
-        "op grep pattern",
-        "op show-not",
-        "export certificate",
-        "export device-state",
-        "export tech-support",
-        "export configuration include-key yes",
-        "export log",
-        "config show",
-        "config get",
-        "config show /config/devices extra",
-        "ping 192.0.2.1",
-        "user-id",
-        "report",
-        "log",
-        "version",
-    ],
-)
+# Commands with none of the three request shapes. The policy refuses most of them itself
+# (a probe, or not "op show" / "export configuration"); the mapper must refuse all of them
+# even when the policy has stopped judging.
+OTHER_REQUEST_TYPES = [
+    "op ping host 192.0.2.1",
+    "op traceroute 192.0.2.1",
+    "op ssh host",
+    "op telnet host",
+    "op tftp export",
+    "op scp export x",
+    "op grep pattern",
+    "op show-not",
+    "export certificate",
+    "export device-state",
+    "export tech-support",
+    "export configuration include-key yes",
+    "export log",
+    "config show",
+    "config get",
+    "config show /config/devices extra",
+    "ping 192.0.2.1",
+    "user-id",
+    "report",
+    "log",
+    "version",
+]
+
+
+@pytest.mark.parametrize("command", OTHER_REQUEST_TYPES)
 def test_a_permissive_allowlist_cannot_make_the_mapper_send_other_request_types(
     command: str,
 ) -> None:
@@ -574,6 +593,27 @@ def test_a_permissive_allowlist_cannot_make_the_mapper_send_other_request_types(
     with pytest.raises(TransportError):
         rig.transport.run(command, 5.0)
     assert rig.fetcher.requests == []
+
+
+class ApproveEverything(CommandPolicy):
+    """A policy that has stopped judging, to show the mapper does not depend on it."""
+
+    def is_sendable(self, vendor: Vendor | str, command: str) -> bool:
+        return True
+
+
+@pytest.mark.parametrize("command", OTHER_REQUEST_TYPES)
+def test_the_mapper_refuses_other_request_types_even_if_the_policy_approves_everything(
+    command: str,
+) -> None:
+    fetcher = FakeFetcher()
+    transport = PanosApiTransport(
+        HOST, CRED, ApproveEverything(GatewaySettings()), PanosApiSettings(), fetcher=fetcher
+    )
+    transport.connect(10.0)
+    with pytest.raises(UnsupportedCommand):
+        transport.run(command, 5.0)
+    assert fetcher.requests == []
 
 
 @pytest.mark.parametrize("char", ["\x00", "\n", "\r", "\t", "\x1b", "\x7f", "é", " "])
@@ -758,19 +798,19 @@ def test_a_mapper_bug_cannot_reach_the_network(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_a_successful_response_is_returned_as_text() -> None:
-    assert Rig().run("op show zone") == OK_BODY
+    assert Rig().run("op show system info") == OK_BODY
 
 
 def test_surrounding_whitespace_is_trimmed() -> None:
     rig = Rig(reply=lambda r: success(f"\n  {OK_BODY}\n"))
-    assert rig.run("op show zone") == OK_BODY
+    assert rig.run("op show system info") == OK_BODY
 
 
 def test_the_exported_configuration_document_is_accepted_for_export_only() -> None:
     rig = Rig(reply=lambda r: success(CONFIG_BODY))
     assert rig.run("export configuration") == CONFIG_BODY
     with pytest.raises(MalformedResponse):
-        rig.transport.run("op show zone", 5.0)
+        rig.transport.run("op show system info", 5.0)
     with pytest.raises(MalformedResponse):
         rig.transport.run(f"config show {XPATH}", 5.0)
 
@@ -782,7 +822,7 @@ def test_an_empty_result_is_still_a_success() -> None:
 
 def test_utf8_text_survives() -> None:
     body = '<response status="success"><result><d>café ✓</d></result></response>'
-    assert Rig(reply=lambda r: ApiResponse(200, body.encode())).run("op show zone") == body
+    assert Rig(reply=lambda r: ApiResponse(200, body.encode())).run("op show system info") == body
 
 
 @pytest.mark.parametrize("code", ["403", "17", "0", "9999"])
@@ -793,7 +833,7 @@ def test_an_api_error_is_a_rejection_that_names_only_its_code(code: str) -> None
     )
     rig = Rig(reply=lambda r: success(body))
     with pytest.raises(DeviceRejectedCommand) as exc:
-        rig.run("op show zone")
+        rig.run("op show system info")
     assert code in str(exc.value)
     assert "secret-text" not in str(exc.value)
     assert "Invalid" not in str(exc.value)
@@ -803,7 +843,7 @@ def test_an_api_error_is_a_rejection_that_names_only_its_code(code: str) -> None
 def test_an_odd_error_code_is_not_repeated(code: str) -> None:
     body = f'<response status="error" code="{code}"><msg>x</msg></response>'
     with pytest.raises(DeviceRejectedCommand) as exc:
-        Rig(reply=lambda r: success(body)).run("op show zone")
+        Rig(reply=lambda r: success(body)).run("op show system info")
     assert str(exc.value) == "the device reported an API error"
 
 
@@ -811,12 +851,12 @@ def test_an_odd_error_code_is_not_repeated(code: str) -> None:
 def test_only_exactly_success_counts(status: str) -> None:
     body = f'<response status="{status}"><result/></response>'
     with pytest.raises(DeviceRejectedCommand):
-        Rig(reply=lambda r: success(body)).run("op show zone")
+        Rig(reply=lambda r: success(body)).run("op show system info")
 
 
 def test_a_response_without_a_status_is_rejected() -> None:
     with pytest.raises(DeviceRejectedCommand):
-        Rig(reply=lambda r: success("<response><result/></response>")).run("op show zone")
+        Rig(reply=lambda r: success("<response><result/></response>")).run("op show system info")
 
 
 def test_an_export_that_answers_with_an_error_is_rejected() -> None:
@@ -829,7 +869,7 @@ def test_an_export_that_answers_with_an_error_is_rejected() -> None:
 def test_any_http_status_but_200_is_an_error(status: int) -> None:
     rig = Rig(reply=lambda r: ApiResponse(status, OK_BODY.encode()))
     with pytest.raises(ApiHttpError) as exc:
-        rig.run("op show zone")
+        rig.run("op show system info")
     assert str(status) in str(exc.value)
     assert "success" not in str(exc.value)
 
@@ -854,7 +894,7 @@ def test_any_http_status_but_200_is_an_error(status: int) -> None:
 def test_responses_that_are_not_complete_xml_documents_are_errors(body: bytes) -> None:
     rig = Rig(reply=lambda r: ApiResponse(200, body))
     with pytest.raises(MalformedResponse):
-        rig.run("op show zone")
+        rig.run("op show system info")
 
 
 def test_a_truncated_configuration_is_never_returned() -> None:
@@ -870,7 +910,7 @@ def test_a_response_in_another_encoding_is_an_error() -> None:
         '<response status="success"><r>café</r></response>'
     )
     with pytest.raises(MalformedResponse):
-        Rig(reply=lambda r: ApiResponse(200, body.encode("latin-1"))).run("op show zone")
+        Rig(reply=lambda r: ApiResponse(200, body.encode("latin-1"))).run("op show system info")
 
 
 BILLION_LAUGHS = (
@@ -907,7 +947,7 @@ def test_comments_cdata_and_character_references_are_fine() -> None:
         '<?xml version="1.0"?><!-- note --><response status="success"><result>'
         "<d><![CDATA[a <b> & c]]></d><e>&lt;x&gt; &amp; &#65;</e></result></response>"
     )
-    assert Rig(reply=lambda r: success(body)).run("op show zone").endswith("</response>")
+    assert Rig(reply=lambda r: success(body)).run("op show system info").endswith("</response>")
 
 
 def test_inspect_xml_returns_the_root_and_its_attributes() -> None:
@@ -934,7 +974,7 @@ def test_a_fetcher_failure_propagates_unchanged() -> None:
         raise CommandTimeout("the device did not answer in time")
 
     with pytest.raises(CommandTimeout):
-        Rig(reply=boom).run("op show zone")
+        Rig(reply=boom).run("op show system info")
 
 
 def test_transport_errors_never_contain_the_key_the_command_or_the_output() -> None:
@@ -948,7 +988,7 @@ def test_transport_errors_never_contain_the_key_the_command_or_the_output() -> N
     for body in bodies:
         rig = Rig(reply=_always(body))
         with pytest.raises(TransportError) as exc:
-            rig.run("op show zone")
+            rig.run("op show system info")
         assert KEY not in str(exc.value)
         assert marker not in str(exc.value)
     rig = Rig()
@@ -1021,7 +1061,7 @@ def test_a_device_error_is_audited_as_failed_with_its_class_only(tmp_path: Path)
     gateway, log = _gateway(tmp_path, rig)
     with gateway.session(Device(HOST, Vendor.PANOS), rig.transport) as session:
         with pytest.raises(CommandFailed) as exc:
-            session.execute("op show zone")
+            session.execute("op show system info")
         assert KEY not in str(exc.value)
     (row,) = _rows(log)
     assert (row["outcome"], row["detail"]) == ("failed", "DeviceRejectedCommand")
