@@ -39,7 +39,6 @@ def _default_allowlists() -> dict[str, tuple[str, ...]]:
             "config show",
             "config get",
             "export configuration",
-            "op show zone",
             "op show interface all",
             "op show routing route",
             "op show system info",

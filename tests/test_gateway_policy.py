@@ -17,7 +17,7 @@ ALLOWED = [
     (Vendor.PANOS, "config show"),
     (Vendor.PANOS, "config get"),
     (Vendor.PANOS, "export configuration"),
-    (Vendor.PANOS, "op show zone"),
+    (Vendor.PANOS, "op show system info"),
     (Vendor.ASA, "show running-config"),
     (Vendor.ASA, "SHOW   access-list   outside_in"),
     (Vendor.IOS, "show ip access-lists"),

@@ -16,7 +16,7 @@ The only code that talks to network devices.
 
 | Platform | Method | Read operations allowed |
 | --- | --- | --- |
-| Palo Alto PAN-OS | XML API with an API key for a read-only admin role | Configuration *show* and *export* of the running configuration; operational *show* of zones, interfaces and routes |
+| Palo Alto PAN-OS | XML API with an API key for a read-only admin role | Configuration *show* and *export* of the running configuration (zones and rules are read from it); operational *show* of interfaces, routes and system information |
 | Cisco ASA | SSH | `show running-config`, `show access-list`, `show nameif`, `show route`, `show version` |
 | Cisco IOS / IOS-XE | SSH | `show running-config`, `show ip access-lists`, `show ip interface brief`, `show ip route`, `show version` |
 | Cisco NX-OS | SSH | `show running-config`, `show ip access-lists`, `show interface brief`, `show ip route vrf all`, `show version` |
