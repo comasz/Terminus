@@ -34,6 +34,13 @@ def test_lists_and_tables(tmp_path: Path) -> None:
     assert s.analysis.severity_weights == {"low": 2}
 
 
+def test_redaction_defaults_fail_closed_and_can_be_tightened(tmp_path: Path) -> None:
+    assert Settings().redaction.on_unparsable == "drop"
+    s = load_settings(write(tmp_path, '[redaction]\non_unparsable = "refuse"\n'))
+    assert s.redaction.on_unparsable == "refuse"
+    assert s.redaction.max_line_length == 8192
+
+
 def test_int_accepted_for_float(tmp_path: Path) -> None:
     s = load_settings(write(tmp_path, "[collection]\nmin_seconds_between_commands = 2\n"))
     assert s.collection.min_seconds_between_commands == 2.0

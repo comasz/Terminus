@@ -65,9 +65,23 @@ The text it returns is the device's raw response. Redaction is the next step in 
 Applied to every configuration immediately after collection, before it is stored or analysed.
 
 - Per-vendor rules for password hashes, enable secrets, local user passwords, pre-shared keys, SNMP communities and v3 auth keys, RADIUS and TACACS keys, certificates and private keys, API keys, and BGP and OSPF authentication keys.
-- Each secret is replaced with a stable placeholder that keeps the config parseable by Batfish (for example `<redacted:snmp-community:1>`), so analysis still works.
+- Each secret is replaced with a stable placeholder that keeps the config parseable by Batfish (for example `<redacted:snmp-community:1>`), so analysis still works. Within one configuration the same secret always gets the same placeholder, numbered per kind in order of first appearance, so a reused community stays visibly the same without its value being kept.
 - A redaction report counts what was replaced, per type, without the values.
 - Tests use hand-written synthetic configs for each vendor that contain fake secrets, and prove none survive.
+
+**The engine.** `ConfigRedactor.redact(vendor, text)` is the only way raw configuration text becomes something that may be stored, indexed or displayed. It returns a `RedactedConfig` (text plus report) or refuses; it never returns partly redacted text. The snapshot store takes only a `RedactedConfig`, which cannot be built by hand. It:
+- refuses input that is not text, contains NUL characters or is larger than `[redaction] max_config_bytes`, and refuses a vendor that has no redaction rules, so a new platform is never passed through unredacted;
+- replaces every PEM block (`-----BEGIN ...-----` to the matching `-----END ...-----`, armour included) with one placeholder for every vendor, before the vendor rules run. A block that cannot be parsed (never closed, closed with a different label, odd label) refuses the whole configuration, because what follows an unclosed header is exactly what must not be kept;
+- runs the vendor's redactor and then checks the result itself, without trusting the rules: no secret that was replaced may still appear in the output (a copy in a place the rules forgot refuses the configuration), and no key or certificate armour in any spelling may remain. Secrets shorter than `leftover_check_whole_word_below` characters are looked for as whole words, so a short community such as `ro` does not match inside `protocol`. A secret that is also an ordinary configuration word (a community string `community`) is refused, not mangled;
+- refuses the whole configuration if a vendor redactor raises, returns anything but text, or hands the engine an empty secret. The refusal carries a fixed reason and at most a line number, a secret kind or an exception class name, never configuration text, and the original exception is not attached to it.
+
+**Line-based vendors** (Cisco ASA, IOS and NX-OS, Junos set format) build on `LineRedactor`, which makes the parsing fail closed:
+- lines end only at `\n`, `\r\n` or `\r`; a line with any other control character (vertical tab, form feed, escape, DEL, C1 controls, Unicode line and paragraph separators) is never given to the rules, because a secret could hide behind a break their patterns do not see;
+- a line longer than `max_line_length` is not parsed either;
+- a rule raises `UnparsableLine` when it recognises a secret-bearing line but cannot isolate the secret. With `on_unparsable = "drop"` (the default) the line is removed and its number listed in the report; with `"refuse"` the configuration is refused. The line is never kept;
+- each vendor supplies a pattern of secret-bearing words (`password`, `secret`, `community`, ...). A line that matches it, after placeholders are removed, and on which no rule replaced anything is treated as unparsable. A new or unusual secret syntax is therefore dropped instead of stored.
+
+Redaction output is deterministic, and redacting already redacted text changes nothing. The vendor rules arrive in later changes; until then every vendor is refused.
 
 ## Config snapshots
 

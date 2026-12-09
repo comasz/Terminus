@@ -49,6 +49,17 @@ ios = ["terminal length 0"]
 nxos = ["terminal length 0"]
 junos = ["set cli screen-length 0"]
 
+# Redaction of secrets in configurations, applied before anything is stored. It fails
+# closed: a configuration that cannot be redacted completely is refused.
+[redaction]
+max_config_bytes = 33554432
+max_line_length = 8192
+# A line that looks like it carries a secret but cannot be parsed: "drop" removes it and
+# records it in the report, "refuse" rejects the whole configuration. Never kept.
+on_unparsable = "drop"
+# Secrets shorter than this are checked for leftovers as whole words only.
+leftover_check_whole_word_below = 4
+
 [analysis]
 high_risk_ports = [21, 23, 69, 135, 139, 445, 3389]
 management_ports = [22, 23, 161, 443, 8443]
