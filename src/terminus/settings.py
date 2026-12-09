@@ -127,6 +127,26 @@ class GatewaySettings:
 
 
 @dataclass(frozen=True)
+class RedactionSettings:
+    """How configurations are redacted before storage (docs/01-collection-spec.md).
+
+    Redaction fails closed: a configuration that cannot be redacted completely is refused,
+    and no setting lets unredacted text through.
+    """
+
+    max_config_bytes: int = 33_554_432  # a larger configuration is refused, never truncated
+    max_line_length: int = 8192  # a longer line cannot be parsed safely (see on_unparsable)
+    # What to do with a line that looks like it carries a secret but cannot be parsed:
+    # "drop" removes the line and records it in the report, "refuse" rejects the whole
+    # configuration. The line is never kept.
+    on_unparsable: str = "drop"
+    # Once a secret has been replaced, the output is checked for any remaining copy of it.
+    # Secrets shorter than this are looked for as whole words only, so a short value such as
+    # "ro" does not match inside unrelated words; longer ones are looked for anywhere.
+    leftover_check_whole_word_below: int = 4
+
+
+@dataclass(frozen=True)
 class AnalysisSettings:
     """Thresholds for the finding families (docs/02-analysis-spec.md)."""
 
@@ -153,6 +173,7 @@ class Settings:
 
     collection: CollectionSettings = field(default_factory=CollectionSettings)
     gateway: GatewaySettings = field(default_factory=GatewaySettings)
+    redaction: RedactionSettings = field(default_factory=RedactionSettings)
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
     register_path: str = "register.local.yaml"  # location of the approved-flow register
