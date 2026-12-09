@@ -1,0 +1,4 @@
+# Synthetic test values. These are fake key blocks written by hand to test that redaction
+# refuses malformed PEM armour; they are not keys.
+tests/test_redact_framework.py:private-key:494
+tests/test_redact_framework.py:private-key:498
