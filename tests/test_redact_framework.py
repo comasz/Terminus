@@ -31,7 +31,7 @@ ENABLE = "FAKE-enable-not-real"
 USERPW = "FAKE-userpass-not-real"
 PSK = "FAKE-psk-not-real"
 
-_COMMUNITY_LINE = re.compile(r"^snmp-server community (?P<secret>\S+)( .*)?$")
+_COMMUNITY_LINE = re.compile(r"^snmp-server community (?P<secret>\S+)( .*)?$")  # SYNTHETIC
 _HOST_LINE = re.compile(r"^snmp-server host \S+ version \S+ (?P<secret>\S+)$")
 _ENABLE_LINE = re.compile(r"^enable secret (?P<secret>\S+)$")
 _USER_LINE = re.compile(r"^username \S+ password (?P<secret>\S+)$")
@@ -86,7 +86,7 @@ BASIC = (
     "hostname edge1.example.com\n"
     f"enable secret {ENABLE}\n"
     f"username audit password {USERPW}\n"
-    f"snmp-server community {COMMUNITY} RO\n"
+    f"snmp-server community {COMMUNITY} RO\n"  # SYNTHETIC
     f"snmp-server host 192.0.2.10 version 2c {COMMUNITY}\n"
     "interface Gi0/1\n"
     " ip address 10.0.0.1 255.255.255.0\n"
@@ -112,8 +112,8 @@ def test_secrets_are_replaced_and_everything_else_kept() -> None:
 
 
 def test_same_secret_same_placeholder_different_secrets_different_numbers() -> None:
-    text = "snmp-server community AAAA-fake RO\nsnmp-server community BBBB-fake RW\n"
-    text += "snmp-server community AAAA-fake RO\n"
+    text = "snmp-server community AAAA-fake RO\nsnmp-server community BBBB-fake RW\n"  # SYNTHETIC
+    text += "snmp-server community AAAA-fake RO\n"  # SYNTHETIC
     out = run(text).text.splitlines()
     assert out[0] == out[2] == "snmp-server community <redacted:snmp-community:1> RO"
     assert out[1] == "snmp-server community <redacted:snmp-community:2> RW"
@@ -353,7 +353,7 @@ def test_rule_that_misses_a_second_occurrence_is_caught_by_the_engine() -> None:
 
 def test_toy_rules_that_forget_a_place_are_refused() -> None:
     # The community also appears on a line shape the toy rules do not know.
-    text = f"snmp-server community {COMMUNITY} RO\nsnmp-server contact {COMMUNITY}\n"
+    text = f"snmp-server community {COMMUNITY} RO\nsnmp-server contact {COMMUNITY}\n"  # SYNTHETIC
     with pytest.raises(RedactionRefused) as exc:
         run(text)
     assert exc.value.reason is RefusalReason.LEFTOVER_SECRET
@@ -361,7 +361,7 @@ def test_toy_rules_that_forget_a_place_are_refused() -> None:
 
 def test_leftover_in_a_different_case_is_not_claimed_found() -> None:
     # Documented limit: the check is exact. Rules must cover other spellings themselves.
-    text = f"snmp-server community {COMMUNITY} RO\nremark {COMMUNITY.upper()}\n"
+    text = f"snmp-server community {COMMUNITY} RO\nremark {COMMUNITY.upper()}\n"  # SYNTHETIC
     assert COMMUNITY.upper() in run(text).text
 
 
@@ -388,7 +388,7 @@ def test_refusals_from_rules_pass_through_unchanged() -> None:
 def test_secret_equal_to_placeholder_text_does_not_cause_false_refusal() -> None:
     # A secret that is the word "redacted", a kind name or a bare digit must still work.
     for value in ("redacted", "snmp-community", "1"):
-        text = f"snmp-server community {value} RO\nenable secret {value}\n"
+        text = f"snmp-server community {value} RO\nenable secret {value}\n"  # SYNTHETIC
         out = run(text).text
         assert "<redacted:snmp-community:1>" in out
         assert "<redacted:enable-secret:1>" in out
@@ -411,31 +411,31 @@ def test_secret_equal_to_a_config_keyword_is_refused_not_mangled() -> None:
     # Fail closed: the word "community" still appears in the text, so it cannot be told
     # apart from a leftover copy of the secret.
     with pytest.raises(RedactionRefused) as exc:
-        run("snmp-server community community RO\n")
+        run("snmp-server community community RO\n")  # SYNTHETIC
     assert exc.value.reason is RefusalReason.LEFTOVER_SECRET
 
 
 def test_short_secret_elsewhere_as_a_word_is_refused() -> None:
     with pytest.raises(RedactionRefused) as exc:
-        run("snmp-server community ro RO\nsnmp-server contact ro\n")
+        run("snmp-server community ro RO\nsnmp-server contact ro\n")  # SYNTHETIC
     assert exc.value.reason is RefusalReason.LEFTOVER_SECRET
 
 
 def test_short_secret_inside_other_words_is_not_a_leftover() -> None:
-    text = "snmp-server community ro RO\nrouter ospf 1\n description protocol\n"
+    text = "snmp-server community ro RO\nrouter ospf 1\n description protocol\n"  # SYNTHETIC
     out = run(text).text
     assert "router ospf 1" in out
     assert "description protocol" in out
 
 
 def test_long_secret_is_found_inside_a_longer_token() -> None:
-    text = f"snmp-server community {COMMUNITY} RO\nremark x{COMMUNITY}y\n"
+    text = f"snmp-server community {COMMUNITY} RO\nremark x{COMMUNITY}y\n"  # SYNTHETIC
     with pytest.raises(RedactionRefused):
         run(text)
 
 
 def test_whole_word_threshold_is_a_setting() -> None:
-    text = "snmp-server community ro RO\nsnmp-server contact xroy\n"
+    text = "snmp-server community ro RO\nsnmp-server contact xroy\n"  # SYNTHETIC
     assert run(text).text.count("xroy") == 1  # short: whole words only
     with pytest.raises(RedactionRefused):
         run(text, leftover_check_whole_word_below=0)  # everything checked as a substring
@@ -488,18 +488,21 @@ def test_pem_block_with_crlf_and_indentation() -> None:
     assert run(text).text == "  <redacted:certificate:1>\r\nx\r\n"
 
 
+# In order: never closed; END with another label; header not closed; empty label; lower-case
+# label; absurd label; second block never closed; nested with the outer one never closed; END
+# before BEGIN.
 @pytest.mark.parametrize(
     "text",
     [
-        "-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n",  # never closed
-        "-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n-----END CERTIFICATE-----\n",  # wrong label
+        "-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n",  # never closed SYNTHETIC
+        "-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n-----END CERTIFICATE-----\n",  # SYNTHETIC
         "-----BEGIN RSA PRIVATE KEY\nAAAAFAKE\n-----END RSA PRIVATE KEY-----\n",  # unclosed header
         "-----BEGIN -----\nAAAAFAKE\n-----END -----\n",  # empty label
         "-----BEGIN rsa private key-----\nA\n-----END rsa private key-----\n",  # lower case label
         "-----BEGIN " + "A" * 80 + "-----\nA\n-----END " + "A" * 80 + "-----\n",  # absurd label
-        f"{pem('CERTIFICATE')}\n-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n",  # second never closed
+        f"{pem('CERTIFICATE')}\n-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n",  # SYNTHETIC
         "-----BEGIN A-----\nx\n-----BEGIN B-----\ny\n-----END B-----\n",  # nested, outer unclosed
-        "-----END RSA PRIVATE KEY-----\n-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n",  # reversed
+        "-----END RSA PRIVATE KEY-----\n-----BEGIN RSA PRIVATE KEY-----\nAAAAFAKE\n",  # SYNTHETIC
     ],
 )
 def test_unparsable_armour_refuses_the_whole_config(text: str) -> None:
@@ -570,7 +573,7 @@ def test_tab_is_an_ordinary_character() -> None:
 
 
 def test_overlong_line_is_dropped_even_if_the_rules_could_handle_it() -> None:
-    long_line = f"snmp-server community {COMMUNITY} RO" + " x" * 100
+    long_line = f"snmp-server community {COMMUNITY} RO" + " x" * 100  # SYNTHETIC
     assert "<redacted:snmp-community:1>" in run(f"{long_line}\n").text  # fine under the limit
     result = run(f"hostname a\n{long_line}\n", max_line_length=50)
     assert result.text == "hostname a\n"
@@ -632,7 +635,7 @@ def test_sensitive_line_without_a_replacement_is_dropped() -> None:
 
 
 def test_sensitive_word_on_a_line_the_rules_replaced_is_kept() -> None:
-    result = run(f"snmp-server community {COMMUNITY} RO\n")
+    result = run(f"snmp-server community {COMMUNITY} RO\n")  # SYNTHETIC
     assert result.report.dropped_lines == ()
     assert "snmp-server community <redacted" in result.text
 
@@ -655,7 +658,7 @@ def test_no_sensitive_pattern_means_no_net() -> None:
     assert result.text == "enable secret hello-not-real\n"
 
 
-@pytest.mark.parametrize("bad", ["two\nlines", "cr\rhere", "esc\x1b", "sep x", None, b"x"])
+@pytest.mark.parametrize("bad", ["two\nlines", "cr\rhere", "esc\x1b", "sep\u2028x", None, b"x"])
 def test_line_rule_returning_more_than_a_line_is_a_rule_failure(bad: object) -> None:
     class Bad(LineRedactor):
         vendor = Vendor.IOS
@@ -740,7 +743,7 @@ def test_seeded_random_configs_never_leak() -> None:
         for _ in range(rng.randint(1, 30)):
             kind = rng.randint(0, 4)
             if kind == 0:
-                lines.append(f"snmp-server community {rng.choice(secrets)} RO")
+                lines.append(f"snmp-server community {rng.choice(secrets)} RO")  # SYNTHETIC
             elif kind == 1:
                 lines.append(f"enable secret {rng.choice(secrets)}")
             elif kind == 2:
