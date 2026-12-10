@@ -435,6 +435,10 @@ NOT_SECRET = [
     "username admin privilege 15",
     "no enable password",
     "enable secret",
+    "DESCRIPTION password FAKEfree text",
+    "Key Chain KC",
+    "TUNNEL KEY 100",
+    "Access-List secret extended permit ip any any",
     "mpls ldp password required",
     "cts sxp connection peer 192.0.2.9 password default",
     "cts sxp connection peer 192.0.2.9 password none",
@@ -1106,3 +1110,195 @@ def test_long_hostile_lines_are_handled_quickly(line: str) -> None:
     with contextlib.suppress(RedactionRefused):
         redact(IOS, line[:8192] + "\n")
     assert time.perf_counter() - started < 2.0
+
+
+# --- certificates -------------------------------------------------------------------------------
+
+# Hand-written hex, not a certificate.
+CERT_IOS = (
+    "crypto pki certificate chain TP-SELF\n"
+    " certificate self-signed 01\n"
+    "  30820122 300D0609 2A864886 F70D0101 01050003 82010F00\n"
+    "  DEADBEEF 0102030405\n"
+    "  0A0B\n"
+    "        quit\n"
+    "hostname after.example.com\n"
+)
+CERT_ASA = (
+    "crypto ca certificate chain TP1\n"
+    " certificate ca 00ab12cd\n"
+    "    3082030A 30820272 A0030201 02020900\n"
+    "    FFEE0011\n"
+    "  quit\n"
+    " certificate 02\n"
+    "    CAFEBABE 0000\n"
+    "  quit\n"
+)
+
+
+def test_ios_certificate_data_becomes_one_placeholder() -> None:
+    result = redact(IOS, CERT_IOS)
+    assert result.text == (
+        "crypto pki certificate chain TP-SELF\n"
+        " certificate self-signed 01\n"
+        "  <redacted:certificate:1>\n"
+        "        quit\n"
+        "hostname after.example.com\n"
+    )
+    assert result.report.replacements == {"certificate": 1}
+    for fragment in ("30820122", "DEADBEEF", "0A0B"):
+        assert fragment not in result.text
+
+
+def test_asa_certificates_each_get_a_placeholder() -> None:
+    result = redact(ASA, CERT_ASA)
+    assert result.text == (
+        "crypto ca certificate chain TP1\n"
+        " certificate ca 00ab12cd\n"
+        "    <redacted:certificate:1>\n"
+        "  quit\n"
+        " certificate 02\n"
+        "    <redacted:certificate:2>\n"
+        "  quit\n"
+    )
+
+
+def test_a_certificate_seen_twice_has_one_placeholder() -> None:
+    text = CERT_IOS + CERT_IOS.replace("TP-SELF", "TP-COPY")
+    out = redact(IOS, text).text
+    assert out.count("<redacted:certificate:1>") == 2
+    assert "<redacted:certificate:2>" not in out
+
+
+@pytest.mark.parametrize("vendor", [ASA, IOS])
+@pytest.mark.parametrize("text", [CERT_IOS, CERT_ASA])
+def test_redacted_certificates_are_stable(vendor: Vendor, text: str) -> None:
+    first = redact(vendor, text)
+    assert redact(vendor, first.text).text == first.text
+
+
+def test_certificate_with_crlf_and_tabs() -> None:
+    text = (
+        "crypto pki certificate chain TP\r\n certificate 05\r\n\t3082 0102\r\n\t0304\r\n quit\r\n"
+    )
+    assert redact(IOS, text).text == (
+        "crypto pki certificate chain TP\r\n"
+        " certificate 05\r\n"
+        "\t<redacted:certificate:1>\r\n"
+        " quit\r\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # no quit
+        "crypto pki certificate chain TP\n certificate 01\n  3082 0102\nhostname x\n",
+        # quit missing at the end of the text
+        "crypto pki certificate chain TP\n certificate 01\n  3082 0102\n",
+        # no data
+        "crypto pki certificate chain TP\n certificate 01\n quit\n",
+        # a line that is not hex inside the block
+        "crypto pki certificate chain TP\n certificate 01\n  3082 0102\n  not hex here\n quit\n",
+        # data that is not indented
+        "crypto pki certificate chain TP\n certificate 01\n3082 0102\n quit\n",
+        # a header of another shape, then data
+        "crypto pki certificate chain TP\n certificate ca 01 extra\n  3082 0102\n quit\n",
+        "crypto pki certificate chain TP\n certificate\n  3082 0102\n quit\n",
+        "crypto pki certificate chain TP\n certificate ca nothex\n  3082 0102\n quit\n",
+        # hex data with no header
+        "crypto pki certificate chain TP\n  3082 0102\n quit\n",
+        "crypto pki certificate chain TP\n certificate 01\n  3082\n quit\n  4455\n quit\n",
+        # something after quit that is not a quit line
+        "crypto pki certificate chain TP\n certificate 01\n  3082 0102\n quitter\n",
+        "crypto pki certificate chain TP\n certificate 01\n  3082 0102\n quit now\n",
+        # a control character inside the block
+        "crypto pki certificate chain TP\n certificate 01\n  3082\x0b0102\n quit\n",
+    ],
+)
+def test_a_certificate_block_of_unknown_shape_refuses_the_configuration(text: str) -> None:
+    for vendor in (ASA, IOS):
+        with pytest.raises(RedactionRefused) as caught:
+            redact(vendor, text)
+        assert caught.value.reason is RefusalReason.BAD_ARMOUR
+        assert "3082" not in str(caught.value)
+
+
+def test_certificate_lines_outside_a_chain_are_not_touched() -> None:
+    text = "crypto pki trustpoint TP\n certificate 01\n 3082\nfoo\n"
+    assert redact(IOS, text).text == text
+
+
+def test_a_chain_ends_at_the_next_top_level_line() -> None:
+    text = (
+        "crypto pki certificate chain TP\n"
+        " certificate 01\n"
+        "  3082\n"
+        " quit\n"
+        "crypto pki trustpoint TP2\n"
+        " certificate 02\n"
+    )
+    assert redact(IOS, text).text == (
+        "crypto pki certificate chain TP\n"
+        " certificate 01\n"
+        "  <redacted:certificate:1>\n"
+        " quit\n"
+        "crypto pki trustpoint TP2\n"
+        " certificate 02\n"
+    )
+
+
+def test_certificates_and_other_secrets_in_one_configuration() -> None:
+    text = (
+        "enable secret FAKEenable\n" + CERT_IOS + "snmp-server community FAKEcomm RO\n"  # SYNTHETIC
+    )  # SYNTHETIC
+    result = redact(IOS, text)
+    assert result.report.replacements == {
+        "enable-secret": 1,
+        "certificate": 1,
+        "snmp-community": 1,
+    }
+    assert "FAKE" not in result.text
+
+
+def test_pem_blocks_in_a_cisco_configuration_are_replaced_too() -> None:
+    text = (
+        "crypto ca trustpoint TP\n"
+        "-----BEGIN CERTIFICATE-----\n"
+        "AAAAFAKEAAAA\n"
+        "-----END CERTIFICATE-----\n"
+        "hostname x\n"
+    )
+    out = redact(NXOS, text).text
+    assert "AAAAFAKE" not in out
+    assert "<redacted:certificate:1>" in out
+
+
+def test_upper_case_headers_and_serials_are_recognised() -> None:
+    text = "crypto ca certificate chain TP\n CERTIFICATE CA 00AB12CD\n  3082 0A0B\n QUIT\n"
+    assert redact(ASA, text).text == (
+        "crypto ca certificate chain TP\n CERTIFICATE CA 00AB12CD\n"
+        "  <redacted:certificate:1>\n QUIT\n"
+    )
+
+
+def test_a_chain_name_that_only_starts_like_a_chain_is_not_one() -> None:
+    text = "crypto pki certificate chainfoo\n certificate 01\n  3082\n quit\n"
+    assert redact(IOS, text).text == text
+
+
+def test_several_certificates_in_a_chain_with_other_lines_between() -> None:
+    text = (
+        "crypto pki certificate chain TP\n"
+        " certificate ca 01\n"
+        "  3082\n"
+        " quit\n"
+        "!\n"
+        " certificate 02\n"
+        "  4455\n"
+        " quit\n"
+    )
+    out = redact(IOS, text).text
+    assert "3082" not in out
+    assert "4455" not in out
+    assert out.count("<redacted:certificate:") == 2

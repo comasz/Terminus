@@ -16,6 +16,10 @@ running-config`` and are deliberately strict:
 * Free text (``description``, ``remark``, banners, SNMP contact and location) and a short
   list of exact non-secret shapes that use the same words (``key chain NAME``, ``tunnel key
   7``, ``ntp server ... key 1``) are passed through. Nothing else is.
+* Certificates are stored as indented hex under ``crypto pki certificate chain`` (IOS) or
+  ``crypto ca certificate chain`` (ASA), ending in ``quit``. They are not PEM, so a pass of
+  their own replaces the hex of each one with a single placeholder before the line rules
+  run. A certificate that does not have exactly that shape refuses the configuration.
 * Key chains are the one place that needs context: ``key 1`` is an identifier inside a
   ``key chain`` and a RADIUS key anywhere else, so the redactor remembers the last
   unindented line. It forgets it when that line was not parsed.
@@ -31,8 +35,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from terminus.gateway.policy import Vendor
-from terminus.redact.errors import UnparsableLine
-from terminus.redact.line import LineRedactor
+from terminus.redact.errors import RedactionRefused, RefusalReason, UnparsableLine
+from terminus.redact.line import LineRedactor, split_lines
 from terminus.redact.session import DEFAULT_TEMPLATE, RedactionSession, SecretKind
 
 _ALL = frozenset({Vendor.ASA, Vendor.IOS, Vendor.NXOS})
@@ -571,6 +575,64 @@ class _CiscoRun(LineRedactor):
         return SecretKind.PRE_SHARED_KEY
 
 
+# --- certificates ------------------------------------------------------------------------------
+
+_CERT_CHAIN = re.compile(r"crypto\s+(?:pki|ca)\s+certificate\s+chain(?!\S)", re.IGNORECASE)
+_CERT_HEAD = re.compile(r"[ \t]+certificate\s+(?:\S+\s+)*?[0-9a-f]+[ \t]*", re.IGNORECASE)
+_CERT_DATA = re.compile(r"[ \t]+[0-9a-f]+(?:[ \t]+[0-9a-f]+)*[ \t]*", re.IGNORECASE)
+_CERT_END = re.compile(r"[ \t]*quit[ \t]*", re.IGNORECASE)
+
+
+def _redact_certificates(text: str, session: RedactionSession) -> str:
+    """Replace the hex data of every certificate under a certificate chain with a placeholder.
+
+    ``certificate [ca|self-signed] SERIAL``, then indented hex lines, then ``quit``. The
+    header and ``quit`` stay; the data becomes one placeholder line. A header without data,
+    with a line that is not hex, or without ``quit`` refuses the configuration, and so does
+    hex data that no header introduces (a header of an unknown shape leaves its data like
+    that): what follows is exactly the text that must not be kept.
+    """
+    lines = list(split_lines(text))
+    out: list[str] = []
+    in_chain = False
+    i = 0
+    while i < len(lines):
+        body, ending = lines[i]
+        if body and not body[0].isspace() and not body.startswith("!"):
+            # A comment line does not end the chain: the safe reading is that more of it follows.
+            in_chain = _CERT_CHAIN.match(body) is not None
+        if not in_chain:
+            out.append(body + ending)
+            i += 1
+            continue
+        if _CERT_DATA.fullmatch(body):
+            # Hex data with no header before it, or after a header of a shape this pass does
+            # not know: it would be kept.
+            raise RedactionRefused(RefusalReason.BAD_ARMOUR)
+        if not _CERT_HEAD.fullmatch(body):
+            out.append(body + ending)
+            i += 1
+            continue
+        end = i + 1
+        data: list[str] = []
+        while end < len(lines) and (
+            _CERT_DATA.fullmatch(lines[end][0]) or session.is_placeholder(lines[end][0].strip())
+        ):
+            data.append(lines[end][0].strip())
+            end += 1
+        if not data or end >= len(lines) or not _CERT_END.fullmatch(lines[end][0]):
+            raise RedactionRefused(RefusalReason.BAD_ARMOUR)
+        first = lines[i + 1][0]
+        indent = first[: len(first) - len(first.lstrip())]
+        out.append(body + ending)
+        out.append(
+            indent + session.replace(SecretKind.CERTIFICATE, "\n".join(data)) + lines[i + 1][1]
+        )
+        out.append(lines[end][0] + lines[end][1])
+        i = end + 1
+    return "".join(out)
+
+
 class CiscoRedactor:
     """Redacts one Cisco platform's configuration. Create one per vendor."""
 
@@ -582,4 +644,4 @@ class CiscoRedactor:
         self.vendor = vendor
 
     def redact(self, text: str, session: RedactionSession) -> str:
-        return _CiscoRun(self.vendor).redact(text, session)
+        return _CiscoRun(self.vendor).redact(_redact_certificates(text, session), session)
