@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from terminus.gateway.policy import Vendor
+from terminus.redact.cisco import CiscoRedactor
 from terminus.redact.errors import RedactionRefused, RefusalReason
 from terminus.redact.pem import ARMOUR_LEFTOVER, redact_pem_blocks
 from terminus.redact.session import RedactionReport, RedactionSession
@@ -65,8 +66,12 @@ class RedactedConfig:
 
 
 def default_redactors() -> dict[Vendor, Redactor]:
-    """The redactors shipped with Terminus, by vendor."""
-    return {}
+    """The redactors shipped with Terminus, by vendor.
+
+    A vendor that is not listed is refused, so a platform without rules is never passed
+    through unredacted. Junos and PAN-OS rules come later.
+    """
+    return {vendor: CiscoRedactor(vendor) for vendor in (Vendor.ASA, Vendor.IOS, Vendor.NXOS)}
 
 
 class ConfigRedactor:

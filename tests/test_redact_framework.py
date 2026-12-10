@@ -242,10 +242,12 @@ def test_vendor_without_redactor_is_refused() -> None:
     assert exc.value.reason is RefusalReason.NO_REDACTOR
 
 
-def test_shipped_redactors_refuse_every_vendor_until_rules_exist() -> None:
+def test_shipped_redactors_cover_cisco_and_refuse_the_vendors_without_rules() -> None:
     # Fail closed: a vendor with no rules is never passed through unredacted.
+    shipped = set(ConfigRedactor()._redactors)  # noqa: SLF001
+    assert shipped == {Vendor.ASA, Vendor.IOS, Vendor.NXOS}
     for vendor in Vendor:
-        if vendor in ConfigRedactor()._redactors:  # noqa: SLF001
+        if vendor in shipped:
             continue
         with pytest.raises(RedactionRefused) as exc:
             redact_config(vendor, "hostname a\n")

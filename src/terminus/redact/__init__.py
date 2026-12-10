@@ -4,12 +4,14 @@
 ``RedactionRefused`` out. See docs/01-collection-spec.md.
 """
 
+from terminus.redact.cisco import CiscoRedactor
 from terminus.redact.engine import ConfigRedactor, RedactedConfig, Redactor, redact_config
 from terminus.redact.errors import RedactionError, RedactionRefused, RefusalReason, UnparsableLine
 from terminus.redact.line import LineRedactor
 from terminus.redact.session import RedactionReport, RedactionSession, SecretKind
 
 __all__ = [
+    "CiscoRedactor",
     "ConfigRedactor",
     "LineRedactor",
     "RedactedConfig",

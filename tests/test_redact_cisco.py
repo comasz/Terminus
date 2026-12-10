@@ -13,7 +13,13 @@ from collections.abc import Iterator
 import pytest
 
 from terminus.gateway.policy import Vendor
-from terminus.redact import ConfigRedactor, RedactedConfig, RedactionRefused, RefusalReason
+from terminus.redact import (
+    ConfigRedactor,
+    RedactedConfig,
+    RedactionRefused,
+    RefusalReason,
+    redact_config,
+)
 from terminus.redact.cisco import _RULES, CiscoRedactor
 from terminus.settings import RedactionSettings
 
@@ -1302,3 +1308,20 @@ def test_several_certificates_in_a_chain_with_other_lines_between() -> None:
     assert "3082" not in out
     assert "4455" not in out
     assert out.count("<redacted:certificate:") == 2
+
+
+# --- the shipped entry point ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("vendor", CISCO)
+def test_redact_config_uses_the_cisco_rules_for_all_three_platforms(vendor: Vendor) -> None:
+    result = redact_config(vendor, "enable secret FAKEshipped\nhostname a.example.com\n")
+    assert result.text == "enable secret <redacted:enable-secret:1>\nhostname a.example.com\n"
+    assert result.report.vendor is vendor
+
+
+@pytest.mark.parametrize("vendor", [Vendor.PANOS, Vendor.JUNOS])
+def test_vendors_without_rules_are_still_refused(vendor: Vendor) -> None:
+    with pytest.raises(RedactionRefused) as caught:
+        redact_config(vendor, "enable secret FAKEshipped\n")
+    assert caught.value.reason is RefusalReason.NO_REDACTOR
