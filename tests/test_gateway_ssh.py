@@ -253,7 +253,8 @@ def test_repr_does_not_reveal_credentials() -> None:
     text = repr(Rig().transport)
     assert CANARY not in text
     assert "audit-user" not in text
-    assert "fw1.example.com" in text
+    assert text.startswith("SshTransport(host='fw1.example.com', port=")
+    assert text.endswith(", vendor=ios)")
 
 
 # --- connecting ------------------------------------------------------------------------
