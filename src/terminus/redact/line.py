@@ -19,6 +19,7 @@ A vendor subclass supplies ``redact_line``. This class supplies the fail-closed 
   already replaced earlier in the run is not a miss); lines a rule handled are not caught.
 * A rule that returns anything but a single line of text is a bug and refuses the
   configuration.
+* ``on_skipped_line`` tells a rule that tracks context that a line was not parsed.
 """
 
 from __future__ import annotations
@@ -64,6 +65,14 @@ class LineRedactor(ABC):
         holds one that cannot be isolated.
         """
 
+    def on_skipped_line(self, body: str) -> None:
+        """Called with a line that was dropped or refused instead of being parsed.
+
+        A rule that tracks context from earlier lines (the block a line belongs to) uses
+        this to forget that context when the line that set it may have been the one skipped.
+        """
+        return None
+
     def redact(self, text: str, session: RedactionSession) -> str:
         limit = session.settings.max_line_length
         drop = session.settings.on_unparsable == "drop"
@@ -83,6 +92,7 @@ class LineRedactor(ABC):
                 ):
                     raise UnparsableLine
             except UnparsableLine:
+                self.on_skipped_line(body)
                 if not drop:
                     detail = f"line {number}"
                     raise RedactionRefused(RefusalReason.UNPARSABLE_LINE, detail) from None

@@ -81,7 +81,24 @@ Applied to every configuration immediately after collection, before it is stored
 - a rule raises `UnparsableLine` when it recognises a secret-bearing line but cannot isolate the secret. With `on_unparsable = "drop"` (the default) the line is removed and its number listed in the report; with `"refuse"` the configuration is refused. The line is never kept;
 - each vendor supplies a pattern of secret-bearing words (`password`, `secret`, `community`, ...). A line that matches it, after placeholders are removed, and on which no rule replaced anything is treated as unparsable. A new or unusual secret syntax is therefore dropped instead of stored.
 
-Redaction output is deterministic, and redacting already redacted text changes nothing. The vendor rules arrive in later changes; until then every vendor is refused.
+Redaction output is deterministic, and redacting already redacted text changes nothing. Rules exist for Cisco ASA, IOS (and IOS XE) and NX-OS; Junos and PAN-OS rules come in later changes, and until then those vendors are refused.
+
+**Cisco ASA, IOS and NX-OS.** One rule table serves the three platforms (`terminus.redact.cisco`); a few rules are limited to the platforms that use them, such as the ASA `snmp-server host ... community` form. It replaces the value and keeps the rest of the line, including the encryption type code (`0`, `5`, `7`, `8`, `9`, `3`, `6`), so a line with a type 5 hash still has its type and gets a placeholder where the hash was. It covers:
+- `enable` passwords and secrets, `username ... password|secret`, ASA `passwd`, line and block `password` and `secret` lines, VTP and other `... password <value>` lines (the value is taken to the end of the line, because passwords may contain spaces);
+- SNMP communities (`snmp-server community`, `snmp-server host` in the IOS, NX-OS and ASA forms, `community-map`) and SNMPv3 `auth` and `priv` keys;
+- RADIUS and TACACS+ keys (`radius-server key`, `radius-server host ... key`, `server-private ... key`, a `key` line inside a `radius server`, `tacacs server` or `aaa-server` block, `server-key`, NX-OS quoted keys), LDAP login passwords and ASA `radius-common-pw`;
+- pre-shared keys (`crypto isakmp key`, `pre-shared-key` in keyrings, IKEv1 and IKEv2 profiles and ASA tunnel groups, `failover key`), NTP authentication keys, NHRP and wireless keys;
+- routing and first-hop authentication: BGP neighbour passwords, OSPF and IS-IS keys, EIGRP and RIP keys on ASA, OSPFv3 IPsec keys, `key-string` in key chains, HSRP, VRRP and GLBP authentication;
+- certificates stored as hex under `crypto pki certificate chain` or `crypto ca certificate chain`, which the PEM pass does not see. The hex of each certificate becomes one placeholder line between the unchanged `certificate ...` and `quit` lines. A certificate that does not have exactly that shape (no data, no `quit`, a line that is not hex, hex data that no header introduces) refuses the configuration.
+
+The Cisco rules are strict on purpose:
+- A rule must match the whole line. A secret-bearing line with an option the rule does not know matches nothing and is treated as unparsable, instead of being half-redacted.
+- After the rules ran, every word that introduces a secret (`password`, `secret`, `key`, `key-string`, `community` on SNMP lines, `pre-shared-key`, `authentication-key`, `message-digest-key`, and similar) still on the line must be followed by a placeholder or by nothing, and a line that mentions IPsec `spi` values must have been matched by a rule. This runs on every line, whether or not a rule matched, so a second secret on a replaced line is caught and the line is dropped (or the configuration refused).
+- Only free text (`description`, `remark`, `banner`, SNMP contact and location), definitions that carry names (`access-list`, `route-map`, `object-group`, and similar) and a short list of exact shapes that use the same words without a secret (`key chain NAME`, `tunnel key 100`, `ssh key rsa 2048`, `ntp server ... key 1`, `password strength-check`) are passed through. Anything else that contains one of the words and cannot be resolved is dropped and listed in the report, so the operator learns that a line was lost.
+- Free text is not inspected. A secret typed into a description or a banner is kept, so do not put one there.
+- `key 1` is a key identifier inside a `key chain` and a RADIUS key anywhere else. The rules remember the last unindented line, and forget it when that line was not parsed.
+- A quoted NX-OS value is replaced with its quotes; an unterminated quote makes the line unparsable.
+- A short secret that is also an ordinary word elsewhere in the configuration (a community `public`, or a one-digit key) makes the engine refuse the configuration rather than leave a copy.
 
 ## Config snapshots
 

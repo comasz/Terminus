@@ -242,10 +242,12 @@ def test_vendor_without_redactor_is_refused() -> None:
     assert exc.value.reason is RefusalReason.NO_REDACTOR
 
 
-def test_shipped_redactors_refuse_every_vendor_until_rules_exist() -> None:
+def test_shipped_redactors_cover_cisco_and_refuse_the_vendors_without_rules() -> None:
     # Fail closed: a vendor with no rules is never passed through unredacted.
+    shipped = set(ConfigRedactor()._redactors)  # noqa: SLF001
+    assert shipped == {Vendor.ASA, Vendor.IOS, Vendor.NXOS}
     for vendor in Vendor:
-        if vendor in ConfigRedactor()._redactors:  # noqa: SLF001
+        if vendor in shipped:
             continue
         with pytest.raises(RedactionRefused) as exc:
             redact_config(vendor, "hostname a\n")
@@ -756,3 +758,54 @@ def test_seeded_random_configs_never_leak() -> None:
         out = run(ending.join(lines) + ending).text
         for secret in secrets:
             assert secret not in out
+
+
+# --- helpers for rules that track context ------------------------------------------------------
+
+
+def test_strip_placeholders_can_leave_a_marker() -> None:
+    session = RedactionSession(RedactionSettings())
+    line = f"key 7 {session.replace(SecretKind.RADIUS_KEY, 'AAAA-fake')} accounting"
+    assert session.strip_placeholders(line) == "key 7   accounting"
+    assert session.strip_placeholders(line, "@PH@") == "key 7 @PH@ accounting"
+
+
+def test_is_placeholder_means_exactly_one_placeholder() -> None:
+    session = RedactionSession(RedactionSettings())
+    placeholder = session.replace(SecretKind.RADIUS_KEY, "AAAA-fake")
+    assert session.is_placeholder(placeholder)
+    assert not session.is_placeholder(f"{placeholder} ")
+    assert not session.is_placeholder(f'"{placeholder}"')
+    assert not session.is_placeholder("<redacted:radius-key>")
+    assert not session.is_placeholder("")
+
+
+class RecordingRedactor(LineRedactor):
+    vendor = Vendor.IOS
+
+    def __init__(self) -> None:
+        self.skipped: list[str] = []
+
+    def redact_line(self, line: str, session: RedactionSession) -> str:
+        if line.startswith("bad"):
+            raise UnparsableLine
+        return line
+
+    def on_skipped_line(self, body: str) -> None:
+        self.skipped.append(body)
+
+
+@pytest.mark.parametrize("on_unparsable", ["drop", "refuse"])
+def test_rules_are_told_about_lines_that_were_not_parsed(on_unparsable: str) -> None:
+    redactor = RecordingRedactor()
+    settings = RedactionSettings(on_unparsable=on_unparsable, max_line_length=20)
+    text = "ok\nbad one\nx" + "y" * 30 + "\nbad\x0bchar\nfine\n"
+    session = RedactionSession(settings)
+    if on_unparsable == "refuse":
+        with pytest.raises(RedactionRefused):
+            redactor.redact(text, session)
+        assert redactor.skipped == ["bad one"]
+    else:
+        out = redactor.redact(text, session)
+        assert out == "ok\nfine\n"
+        assert redactor.skipped == ["bad one", "x" + "y" * 30, "bad\x0bchar"]
