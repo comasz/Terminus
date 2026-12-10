@@ -166,9 +166,17 @@ class RedactionSession:
         """Every replaced value. For the engine's leftover check only; never log these."""
         return iter(self._ordinals)
 
-    def strip_placeholders(self, text: str) -> str:
-        """Replace each placeholder with a space, so what is left is text a secret could hide in."""
-        return self._pattern.sub(" ", text)
+    def strip_placeholders(self, text: str, replacement: str = " ") -> str:
+        """Replace each placeholder with ``replacement`` (a space by default).
+
+        What is left is the text a secret could hide in. A rule that needs to know where a
+        placeholder stood passes a marker word instead.
+        """
+        return self._pattern.sub(lambda _match: replacement, text)
+
+    def is_placeholder(self, text: str) -> bool:
+        """True if ``text`` is exactly one placeholder of this session's template."""
+        return self._pattern.fullmatch(text) is not None
 
     def contains_placeholder(self, text: str) -> bool:
         return self._pattern.search(text) is not None
