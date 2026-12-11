@@ -204,7 +204,7 @@ def _leaf_kind(words: list[str], keyword: str) -> SecretKind:
     if snmp and (keyword.endswith(("authentication-key", "privacy-key", "-password"))):
         return SecretKind.SNMP_V3_KEY
     if keyword.endswith("authentication-key"):
-        return SecretKind.PRE_SHARED_KEY if "ntp" in words else SecretKind.ROUTING_AUTH_KEY
+        return SecretKind.ROUTING_AUTH_KEY
     if keyword.endswith("secret"):
         if any(word.startswith("radius") for word in words):
             return SecretKind.RADIUS_KEY
@@ -213,7 +213,7 @@ def _leaf_kind(words: list[str], keyword: str) -> SecretKind:
         if "key-chain" in words:
             return SecretKind.ROUTING_AUTH_KEY
         return SecretKind.PRE_SHARED_KEY
-    if "protocols" in words or "vrrp-group" in words:
+    if "protocols" in words:
         return SecretKind.ROUTING_AUTH_KEY
     return SecretKind.USER_PASSWORD
 

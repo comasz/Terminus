@@ -105,6 +105,10 @@ LOGIN: list[Case] = [
         'set interfaces ge-0/0/6 unit 0 ppp-options pap local-password "$9$FAKEpap13"',
         (("$9$FAKEpap13", "user-password"),),
     ),
+    (
+        'set security pki ca-profile CA1 administrator passphrase "FAKEphrase63"',
+        (("FAKEphrase63", "user-password"),),
+    ),
 ]
 
 AAA_AND_SNMP: list[Case] = [
@@ -435,6 +439,11 @@ def test_lines_without_secrets_pass_unchanged(line: str) -> None:
 UNPARSABLE = [
     "set system foo password FAKEdrop01 extra",
     "set system foo secret FAKEdrop02 bar",
+    "set system foo password <FAKEdrop29> extra",  # looks like a placeholder, is not one
+    "set system foo password <redacted:x> extra",
+    "set protocols bgp group G authentication-key 98765432 type md5",  # a key id shape, but not NTP
+    "set protocols x key 12345678",  # a bare key outside NTP and key chains
+    "set snmp community FAKEdrop30 clients secret FAKEdrop31",  # two rules fit this line
     "set protocols bgp group G authentication-key FAKEdrop03 extra",
     'set protocols bgp group G authentication-key "FAKEdrop04" extra',
     "set system login user x authentication ssh-rsa FAKEdrop05 extra",
@@ -588,11 +597,23 @@ def test_password_in_a_url_is_replaced(line: str, secret: str) -> None:
     assert out.endswith(line.split(secret)[1] + "\n")
 
 
+def test_several_urls_on_one_line_are_all_replaced() -> None:
+    line = (
+        "set system archival configuration archive-sites scp://u:FAKEa1@192.0.2.9/x "
+        "scp://v:FAKEbb22@192.0.2.10/y ftp://w:FAKEccc333@192.0.2.11/z\n"
+    )
+    out = redact(line).text
+    assert not re.search(r"FAKE(a1|bb22|ccc333)", out)
+    assert out.count("<redacted:user-password:") == 3
+    assert skeleton(out) == skeleton(line, ("FAKEa1", "FAKEbb22", "FAKEccc333"))
+
+
 @pytest.mark.parametrize(
     "line",
     [
         "set system archival configuration archive-sites scp://backup@192.0.2.9/cfg",
         "set system archival configuration archive-sites scp://192.0.2.9:22/cfg",
+        "set system archival configuration archive-sites scp://backup@192.0.2.9:22/cfg",
         "set system archival configuration archive-sites https://example.com/a:b@c",
         "set system archival configuration archive-sites scp://u:@192.0.2.9/cfg",
         'set system scripts op file x url "http://[2001:db8::1]:8080/x"',
