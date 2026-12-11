@@ -238,14 +238,14 @@ def test_size_limit_counts_bytes_not_characters() -> None:
 
 def test_vendor_without_redactor_is_refused() -> None:
     with pytest.raises(RedactionRefused) as exc:
-        engine().redact(Vendor.JUNOS, "set system host-name a\n")
+        engine().redact(Vendor.PANOS, "<config/>")
     assert exc.value.reason is RefusalReason.NO_REDACTOR
 
 
-def test_shipped_redactors_cover_cisco_and_refuse_the_vendors_without_rules() -> None:
+def test_shipped_redactors_cover_cisco_and_junos_and_refuse_the_vendors_without_rules() -> None:
     # Fail closed: a vendor with no rules is never passed through unredacted.
     shipped = set(ConfigRedactor()._redactors)  # noqa: SLF001
-    assert shipped == {Vendor.ASA, Vendor.IOS, Vendor.NXOS}
+    assert shipped == {Vendor.ASA, Vendor.IOS, Vendor.NXOS, Vendor.JUNOS}
     for vendor in Vendor:
         if vendor in shipped:
             continue
@@ -809,3 +809,42 @@ def test_rules_are_told_about_lines_that_were_not_parsed(on_unparsable: str) -> 
         out = redactor.redact(text, session)
         assert out == "ok\nfine\n"
         assert redactor.skipped == ["bad one", "x" + "y" * 30, "bad\x0bchar"]
+
+
+class AnnouncingRedactor(LineRedactor):
+    vendor = Vendor.IOS
+
+    def __init__(self) -> None:
+        self.events: list[str] = []
+
+    def begin_line(self, body: str) -> None:
+        self.events.append(f"begin:{body[:6]}")
+
+    def redact_line(self, line: str, session: RedactionSession) -> str:
+        self.events.append(f"parse:{line[:6]}")
+        if line.startswith("bad"):
+            raise UnparsableLine
+        return line
+
+    def on_skipped_line(self, body: str) -> None:
+        self.events.append(f"skip:{body[:6]}")
+
+
+def test_every_line_is_announced_before_it_is_checked_or_parsed() -> None:
+    redactor = AnnouncingRedactor()
+    session = RedactionSession(RedactionSettings(max_line_length=10))
+    text = "ok\nbad one\n" + "y" * 20 + "\nbad\x0bchar\nfine\n"
+    assert redactor.redact(text, session) == "ok\nfine\n"
+    assert redactor.events == [
+        "begin:ok",
+        "parse:ok",
+        "begin:bad on",
+        "parse:bad on",
+        "skip:bad on",
+        "begin:yyyyyy",  # too long: announced, never parsed
+        "skip:yyyyyy",
+        "begin:bad\x0bch",  # control character: announced, never parsed
+        "skip:bad\x0bch",
+        "begin:fine",
+        "parse:fine",
+    ]

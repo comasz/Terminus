@@ -1320,8 +1320,7 @@ def test_redact_config_uses_the_cisco_rules_for_all_three_platforms(vendor: Vend
     assert result.report.vendor is vendor
 
 
-@pytest.mark.parametrize("vendor", [Vendor.PANOS, Vendor.JUNOS])
-def test_vendors_without_rules_are_still_refused(vendor: Vendor) -> None:
+def test_vendors_without_rules_are_still_refused() -> None:
     with pytest.raises(RedactionRefused) as caught:
-        redact_config(vendor, "enable secret FAKEshipped\n")
+        redact_config(Vendor.PANOS, "enable secret FAKEshipped\n")
     assert caught.value.reason is RefusalReason.NO_REDACTOR

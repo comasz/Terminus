@@ -81,7 +81,7 @@ Applied to every configuration immediately after collection, before it is stored
 - a rule raises `UnparsableLine` when it recognises a secret-bearing line but cannot isolate the secret. With `on_unparsable = "drop"` (the default) the line is removed and its number listed in the report; with `"refuse"` the configuration is refused. The line is never kept;
 - each vendor supplies a pattern of secret-bearing words (`password`, `secret`, `community`, ...). A line that matches it, after placeholders are removed, and on which no rule replaced anything is treated as unparsable. A new or unusual secret syntax is therefore dropped instead of stored.
 
-Redaction output is deterministic, and redacting already redacted text changes nothing. Rules exist for Cisco ASA, IOS (and IOS XE) and NX-OS; Junos and PAN-OS rules come in later changes, and until then those vendors are refused.
+Redaction output is deterministic, and redacting already redacted text changes nothing. Rules exist for Cisco ASA, IOS (and IOS XE), NX-OS and Junos (set format); PAN-OS rules come in a later change, and until then that vendor is refused.
 
 **Cisco ASA, IOS and NX-OS.** One rule table serves the three platforms (`terminus.redact.cisco`); a few rules are limited to the platforms that use them, such as the ASA `snmp-server host ... community` form. It replaces the value and keeps the rest of the line, including the encryption type code (`0`, `5`, `7`, `8`, `9`, `3`, `6`), so a line with a type 5 hash still has its type and gets a placeholder where the hash was. It covers:
 - `enable` passwords and secrets, `username ... password|secret`, ASA `passwd`, line and block `password` and `secret` lines, VTP and other `... password <value>` lines (the value is taken to the end of the line, because passwords may contain spaces);
@@ -99,6 +99,22 @@ The Cisco rules are strict on purpose:
 - `key 1` is a key identifier inside a `key chain` and a RADIUS key anywhere else. The rules remember the last unindented line, and forget it when that line was not parsed.
 - A quoted NX-OS value is replaced with its quotes; an unterminated quote makes the line unparsable.
 - A short secret that is also an ordinary word elsewhere in the configuration (a community `public`, or a one-digit key) makes the engine refuse the configuration rather than leave a copy.
+
+**Junos (set format).** The rules in `terminus.redact.junos` read the output of `show configuration | display set`, where every line is a path of words ending in a value. A line is split into words the way Junos splits it (whitespace, double-quoted strings, backslash escapes) and the value is replaced inside its quotes, so `encrypted-password "<redacted:user-password:1>"` keeps its shape. A rule fits the end of the line, so statements inside `groups`, `logical-systems` and `routing-instances` are found too. It covers:
+- the word after `encrypted-password`, `plain-text-password-value`, `password`, `secret`, `passphrase`, `authentication-key`, `hello-authentication-key`, `privacy-key`, `simple-password`, `chap-secret`, `local-password` and any other word that ends in `-password` or `-secret`: login and root passwords, RADIUS and TACACS+ secrets, outbound-SSH secrets, BGP, OSPF, IS-IS, RIP, LDP, RSVP and VRRP keys, SNMPv3 keys, key-chain secrets, `authentication md5 <id> key`;
+- `pre-shared-key`, `ascii-text` and `hexadecimal` values (IKE, manual IPsec) and MACsec `cak` and `ckn`, NTP `authentication-key <id> value`, licence keys, and the value of `security certificates local <name>`;
+- SNMP community names after `snmp community` and `snmp trap-group` (the trap group name is sent as the community) and `community-name` in SNMPv3;
+- public SSH keys after `ssh-rsa`, `ssh-ecdsa`, `ssh-ed25519` and similar (not secret, but they name who may log in);
+- the password in any URL (`scp://user:password@host/path`, as used by `archive-sites`) wherever it stands; it must be percent-encoded as URLs require;
+- `set`, `deactivate`, `activate`, `protect`, `unprotect` and `annotate` lines alike, so `deactivate snmp community NAME` is covered.
+
+The Junos rules are strict on purpose:
+- After the rules ran, every word that introduces a secret (the words above, `key`, and `community` on SNMP lines) still on the line must be followed by a placeholder, by nothing, or by another such word (`pre-shared-key ascii-text <value>`). Anything else is an unrecognised secret-bearing line and is dropped (or the configuration is refused). This check runs on every line, with or without a match. Only a few exact shapes that use the same words without a secret are passed: `password minimum-length 12` and the other login password options, `ntp authentication-key 1 type md5`, `ntp server ... key 1`, and `key 1 start-time ...` in a key chain.
+- Only a known keyword may follow an SNMP community or trap group name, so a stray value after the name makes the line unparsable.
+- A quoted value that runs over several lines (licence keys, long messages) cannot be followed safely: every line of it is dropped and listed, the last one included.
+- Only set-format statements are accepted. A line in the braces format, a prompt or any other text is unparsable, so a configuration collected in the wrong format is dropped line by line (and listed) or refused, never stored. Blank lines, `#` comments that contain no secret word and the `{master:0}` state line pass.
+- A user, group or policy that is named like a secret word (`set system login user secret ...`) makes its lines unparsable; they are dropped and listed.
+- Free text (`description`, login `message`, `full-name`, `annotate` comments) is not inspected: do not put a secret there. Public SSH host keys under `ssh-known-hosts` are public and are kept.
 
 ## Config snapshots
 
