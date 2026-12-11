@@ -20,6 +20,9 @@ A vendor subclass supplies ``redact_line``. This class supplies the fail-closed 
 * A rule that returns anything but a single line of text is a bug and refuses the
   configuration.
 * ``on_skipped_line`` tells a rule that tracks context that a line was not parsed.
+* ``begin_line`` tells a rule that tracks context about every line, in order, before any
+  check: even a line that is too long or holds a control character is announced, so state
+  that runs across lines (an open quote) cannot lose count.
 """
 
 from __future__ import annotations
@@ -65,6 +68,10 @@ class LineRedactor(ABC):
         holds one that cannot be isolated.
         """
 
+    def begin_line(self, body: str) -> None:
+        """Called with every line, in order, before the line is checked or parsed."""
+        return None
+
     def on_skipped_line(self, body: str) -> None:
         """Called with a line that was dropped or refused instead of being parsed.
 
@@ -78,6 +85,7 @@ class LineRedactor(ABC):
         drop = session.settings.on_unparsable == "drop"
         out: list[str] = []
         for number, (body, ending) in enumerate(split_lines(text), start=1):
+            self.begin_line(body)
             try:
                 if len(body) > limit or _UNSAFE.search(body):
                     raise UnparsableLine
