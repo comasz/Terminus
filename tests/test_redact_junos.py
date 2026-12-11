@@ -19,6 +19,7 @@ from terminus.redact import (
     RedactedConfig,
     RedactionRefused,
     RefusalReason,
+    redact_config,
 )
 from terminus.redact.junos import JunosRedactor
 from terminus.settings import RedactionSettings
@@ -977,3 +978,23 @@ def test_only_known_words_may_follow_a_community_name() -> None:
     result = redact(text)
     assert result.report.dropped_lines == (4,)
     assert "FAKEcomm" not in result.text
+
+
+# --- the shipped engine ------------------------------------------------------------------------
+
+
+def test_the_shipped_engine_redacts_junos() -> None:
+    result = redact_config(Vendor.JUNOS, "set snmp community FAKEshipped authorization read-only\n")
+    assert result.text == "set snmp community <redacted:snmp-community:1> authorization read-only\n"
+    assert result.report.vendor is Vendor.JUNOS
+
+
+def test_the_shipped_engine_still_refuses_panos() -> None:
+    with pytest.raises(RedactionRefused) as caught:
+        redact_config(Vendor.PANOS, "set snmp community FAKEshipped\n")
+    assert caught.value.reason is RefusalReason.NO_REDACTOR
+
+
+def test_the_junos_redactor_refuses_to_serve_another_vendor() -> None:
+    with pytest.raises(ValueError, match="another vendor"):
+        ConfigRedactor(RedactionSettings(), {Vendor.IOS: JunosRedactor()})

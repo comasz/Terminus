@@ -238,14 +238,14 @@ def test_size_limit_counts_bytes_not_characters() -> None:
 
 def test_vendor_without_redactor_is_refused() -> None:
     with pytest.raises(RedactionRefused) as exc:
-        engine().redact(Vendor.JUNOS, "set system host-name a\n")
+        engine().redact(Vendor.PANOS, "<config/>")
     assert exc.value.reason is RefusalReason.NO_REDACTOR
 
 
-def test_shipped_redactors_cover_cisco_and_refuse_the_vendors_without_rules() -> None:
+def test_shipped_redactors_cover_cisco_and_junos_and_refuse_the_vendors_without_rules() -> None:
     # Fail closed: a vendor with no rules is never passed through unredacted.
     shipped = set(ConfigRedactor()._redactors)  # noqa: SLF001
-    assert shipped == {Vendor.ASA, Vendor.IOS, Vendor.NXOS}
+    assert shipped == {Vendor.ASA, Vendor.IOS, Vendor.NXOS, Vendor.JUNOS}
     for vendor in Vendor:
         if vendor in shipped:
             continue

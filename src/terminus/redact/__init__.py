@@ -7,12 +7,14 @@
 from terminus.redact.cisco import CiscoRedactor
 from terminus.redact.engine import ConfigRedactor, RedactedConfig, Redactor, redact_config
 from terminus.redact.errors import RedactionError, RedactionRefused, RefusalReason, UnparsableLine
+from terminus.redact.junos import JunosRedactor
 from terminus.redact.line import LineRedactor
 from terminus.redact.session import RedactionReport, RedactionSession, SecretKind
 
 __all__ = [
     "CiscoRedactor",
     "ConfigRedactor",
+    "JunosRedactor",
     "LineRedactor",
     "RedactedConfig",
     "RedactionError",
