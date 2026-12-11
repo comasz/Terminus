@@ -42,6 +42,7 @@ class SecretKind(StrEnum):
     API_KEY = "api-key"
     CERTIFICATE = "certificate"
     PRIVATE_KEY = "private-key"
+    SSH_PUBLIC_KEY = "ssh-public-key"  # not secret, but it names who may log in
 
 
 @dataclass(frozen=True)
