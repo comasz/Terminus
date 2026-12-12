@@ -989,10 +989,11 @@ def test_the_shipped_engine_redacts_junos() -> None:
     assert result.report.vendor is Vendor.JUNOS
 
 
-def test_the_shipped_engine_still_refuses_panos() -> None:
+def test_the_shipped_engine_refuses_set_text_for_panos() -> None:
+    # PAN-OS is read as XML; text in another format is refused, never passed through.
     with pytest.raises(RedactionRefused) as caught:
         redact_config(Vendor.PANOS, "set snmp community FAKEshipped\n")
-    assert caught.value.reason is RefusalReason.NO_REDACTOR
+    assert caught.value.reason is RefusalReason.BAD_XML
 
 
 def test_the_junos_redactor_refuses_to_serve_another_vendor() -> None:

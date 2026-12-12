@@ -1318,9 +1318,3 @@ def test_redact_config_uses_the_cisco_rules_for_all_three_platforms(vendor: Vend
     result = redact_config(vendor, "enable secret FAKEshipped\nhostname a.example.com\n")
     assert result.text == "enable secret <redacted:enable-secret:1>\nhostname a.example.com\n"
     assert result.report.vendor is vendor
-
-
-def test_vendors_without_rules_are_still_refused() -> None:
-    with pytest.raises(RedactionRefused) as caught:
-        redact_config(Vendor.PANOS, "enable secret FAKEshipped\n")
-    assert caught.value.reason is RefusalReason.NO_REDACTOR
