@@ -43,6 +43,7 @@ class SecretKind(StrEnum):
     CERTIFICATE = "certificate"
     PRIVATE_KEY = "private-key"
     SSH_PUBLIC_KEY = "ssh-public-key"  # not secret, but it names who may log in
+    GENERIC_SECRET = "generic-secret"  # a secret whose purpose the rules cannot tell
 
 
 @dataclass(frozen=True)
