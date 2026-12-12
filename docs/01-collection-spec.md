@@ -81,7 +81,7 @@ Applied to every configuration immediately after collection, before it is stored
 - a rule raises `UnparsableLine` when it recognises a secret-bearing line but cannot isolate the secret. With `on_unparsable = "drop"` (the default) the line is removed and its number listed in the report; with `"refuse"` the configuration is refused. The line is never kept;
 - each vendor supplies a pattern of secret-bearing words (`password`, `secret`, `community`, ...). A line that matches it, after placeholders are removed, and on which no rule replaced anything is treated as unparsable. A new or unusual secret syntax is therefore dropped instead of stored.
 
-Redaction output is deterministic, and redacting already redacted text changes nothing. Rules exist for Cisco ASA, IOS (and IOS XE), NX-OS and Junos (set format); PAN-OS rules come in a later change, and until then that vendor is refused.
+Redaction output is deterministic, and redacting already redacted text changes nothing. Rules exist for Cisco ASA, IOS (and IOS XE), NX-OS, Junos (set format) and PAN-OS (XML). A vendor with no registered rules is refused.
 
 **Cisco ASA, IOS and NX-OS.** One rule table serves the three platforms (`terminus.redact.cisco`); a few rules are limited to the platforms that use them, such as the ASA `snmp-server host ... community` form. It replaces the value and keeps the rest of the line, including the encryption type code (`0`, `5`, `7`, `8`, `9`, `3`, `6`), so a line with a type 5 hash still has its type and gets a placeholder where the hash was. It covers:
 - `enable` passwords and secrets, `username ... password|secret`, ASA `passwd`, line and block `password` and `secret` lines, VTP and other `... password <value>` lines (the value is taken to the end of the line, because passwords may contain spaces);
@@ -115,6 +115,22 @@ The Junos rules are strict on purpose:
 - Only set-format statements are accepted. A line in the braces format, a prompt or any other text is unparsable, so a configuration collected in the wrong format is dropped line by line (and listed) or refused, never stored. Blank lines, `#` comments that contain no secret word and the `{master:0}` state line pass.
 - A user, group or policy that is named like a secret word (`set system login user secret ...`) makes its lines unparsable; they are dropped and listed.
 - Free text (`description`, login `message`, `full-name`, `annotate` comments) is not inspected: do not put a secret there. Public SSH host keys under `ssh-known-hosts` are public and are kept.
+
+**PAN-OS (XML).** The PAN-OS API returns the configuration as XML (`<response>` around `<config>`, or a bare `<config>` from `export configuration`), so the rules in `terminus.redact.panos` work on elements, not lines. The document is read once with a streaming parser that reports where every element starts and ends. Secret values are cut out of the original text at those places and replaced, and everything else is kept byte for byte: no tree is rebuilt, so formatting, attributes and element order are unchanged. Placeholders have the form `[redacted:kind:n]`, without angle brackets, because they are element text. One document is redacted per call; a collector that fetches several answers redacts each separately.
+
+What is replaced is decided from the element name:
+- leaves, and everything below containers, whose name ends in `password`, `passwd`, `pwd`, `passphrase`, `secret`, `psk` or `phash`: admin and local-user hashes, LDAP bind passwords, RADIUS and TACACS+ secrets, SNMPv3 `authpwd` and `privpwd`, proxy and mail passwords, routing authentication secrets, SAML client secrets;
+- leaves whose name ends in `key` or `token`: pre-shared keys, MD5 keys for routing protocols and NTP, API keys, private keys, and public SSH keys (not secret, but they name who may log in), plus everything below a `pre-shared-key` element;
+- SNMP community strings (`snmp-community-string`, and `community` anywhere under an `snmp` element);
+- PEM blocks anywhere, by the shared pass that runs first.
+
+The rules are strict on purpose:
+- An element whose name suggests a secret but is not one of the shapes above is dropped with everything inside it and listed in the report by input line number (or the configuration is refused, with `on_unparsable = "refuse"`). That covers names containing `password`, `secret`, `phash`, `psk`, `credential`, `token` or `pre-shared`, leaves with `key` as a word in the name (`key-index`) or ending in `keys`, and a `community` leaf outside SNMP. Exact exceptions pass: `password-profile`, `key-id` (a key number), and the settings containers `password-complexity`, `password-profiles` and `password-change`. A BGP `community` container is kept.
+- XML comments are dropped and listed, because a comment could hold anything. Free text (`description`, banners, tags, anything else not named above) is kept: do not put a secret there.
+- The configuration is refused when it is not one well-formed XML document, has a document type declaration (the way entity-expansion attacks are built), has a processing instruction, has text mixed in between child elements, nests more than 256 levels, or carries an attribute named like a secret (`password`, `key`, `community`, ...), because a value inside a start tag cannot be replaced safely.
+- Names are compared in lower case and without a namespace prefix. Entries are identified by their `name` attribute, which is never inspected, so a secret used as an entry name is kept.
+- After the edit the output is parsed again and must contain nothing the rules would still replace or drop. On top of the engine's own leftover check, a replaced value must not appear in any XML-escaped spelling (`&amp;`, `&quot;`, `&lt;`) either. A short value that is also an ordinary word elsewhere (a password `yes`) makes the engine refuse the configuration.
+- A value is replaced whole, whatever its spelling: character references, CDATA sections and comments inside it all go, so the same secret written two ways gets the same placeholder.
 
 ## Config snapshots
 

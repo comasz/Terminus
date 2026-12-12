@@ -9,6 +9,7 @@ from terminus.redact.engine import ConfigRedactor, RedactedConfig, Redactor, red
 from terminus.redact.errors import RedactionError, RedactionRefused, RefusalReason, UnparsableLine
 from terminus.redact.junos import JunosRedactor
 from terminus.redact.line import LineRedactor
+from terminus.redact.panos import PanosRedactor
 from terminus.redact.session import RedactionReport, RedactionSession, SecretKind
 
 __all__ = [
@@ -16,6 +17,7 @@ __all__ = [
     "ConfigRedactor",
     "JunosRedactor",
     "LineRedactor",
+    "PanosRedactor",
     "RedactedConfig",
     "RedactionError",
     "RedactionRefused",

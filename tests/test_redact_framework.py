@@ -13,6 +13,7 @@ import pytest
 
 from terminus.gateway.policy import Vendor
 from terminus.redact import (
+    CiscoRedactor,
     ConfigRedactor,
     LineRedactor,
     RedactedConfig,
@@ -22,7 +23,6 @@ from terminus.redact import (
     RefusalReason,
     SecretKind,
     UnparsableLine,
-    redact_config,
 )
 from terminus.settings import RedactionSettings
 
@@ -242,15 +242,18 @@ def test_vendor_without_redactor_is_refused() -> None:
     assert exc.value.reason is RefusalReason.NO_REDACTOR
 
 
-def test_shipped_redactors_cover_cisco_and_junos_and_refuse_the_vendors_without_rules() -> None:
-    # Fail closed: a vendor with no rules is never passed through unredacted.
-    shipped = set(ConfigRedactor()._redactors)  # noqa: SLF001
-    assert shipped == {Vendor.ASA, Vendor.IOS, Vendor.NXOS, Vendor.JUNOS}
+def test_every_vendor_has_shipped_rules() -> None:
+    assert set(ConfigRedactor()._redactors) == set(Vendor)  # noqa: SLF001
+
+
+def test_a_vendor_without_rules_is_refused_not_passed_through() -> None:
+    # Fail closed: a vendor that is not registered is never passed through unredacted.
+    engine = ConfigRedactor(RedactionSettings(), {Vendor.ASA: CiscoRedactor(Vendor.ASA)})
     for vendor in Vendor:
-        if vendor in shipped:
+        if vendor is Vendor.ASA:
             continue
         with pytest.raises(RedactionRefused) as exc:
-            redact_config(vendor, "hostname a\n")
+            engine.redact(vendor, "hostname a\n")
         assert exc.value.reason is RefusalReason.NO_REDACTOR
 
 

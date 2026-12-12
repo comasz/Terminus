@@ -18,6 +18,7 @@ class RefusalReason(StrEnum):
     TOO_LARGE = "configuration is larger than the configured limit"
     BINARY = "configuration contains NUL characters"
     NO_REDACTOR = "no redaction rules for this vendor"
+    BAD_XML = "XML that cannot be parsed safely"
     BAD_ARMOUR = "key or certificate block that cannot be parsed"
     UNPARSABLE_LINE = "line that could not be parsed safely"
     REDACTOR_FAILED = "redaction rules failed"

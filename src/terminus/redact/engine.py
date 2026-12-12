@@ -25,6 +25,7 @@ from terminus.gateway.policy import Vendor
 from terminus.redact.cisco import CiscoRedactor
 from terminus.redact.errors import RedactionRefused, RefusalReason
 from terminus.redact.junos import JunosRedactor
+from terminus.redact.panos import PanosRedactor
 from terminus.redact.pem import ARMOUR_LEFTOVER, redact_pem_blocks
 from terminus.redact.session import RedactionReport, RedactionSession
 from terminus.settings import RedactionSettings
@@ -70,12 +71,13 @@ def default_redactors() -> dict[Vendor, Redactor]:
     """The redactors shipped with Terminus, by vendor.
 
     A vendor that is not listed is refused, so a platform without rules is never passed
-    through unredacted. PAN-OS rules come later.
+    through unredacted.
     """
     redactors: dict[Vendor, Redactor] = {
         vendor: CiscoRedactor(vendor) for vendor in (Vendor.ASA, Vendor.IOS, Vendor.NXOS)
     }
     redactors[Vendor.JUNOS] = JunosRedactor()
+    redactors[Vendor.PANOS] = PanosRedactor()
     return redactors
 
 

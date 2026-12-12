@@ -3,3 +3,6 @@
 tests/test_redact_framework.py:private-key:494
 tests/test_redact_framework.py:private-key:498
 tests/test_redact_framework.py:private-key:497
+# The same synthetic fake key blocks after the test file moved down a few lines.
+tests/test_redact_framework.py:private-key:502
+tests/test_redact_framework.py:private-key:506
