@@ -12,6 +12,15 @@ The only code that talks to network devices.
 
 **Inventory.** A list of devices from settings (and later NetBox): name, vendor and platform, management address, connection method, and the name of the credential to use. Credentials themselves come from the environment or a secrets store, looked up by name at connection time.
 
+The inventory is the `[[devices]]` list in the settings file, one table per device with `name`, `vendor` (`panos`, `asa`, `ios`, `nxos` or `junos`), `address`, and optionally `method`, `port` and `credential`. An empty `method` means the platform's usual one (the XML API for PAN-OS, SSH for the rest), and a platform can be read only that way; an empty `port` (0) means 443 for the API and 22 for SSH; an empty `credential` means the device name. `load_inventory` validates the whole list before anything connects, reports every problem together, and refuses the inventory if any device is wrong:
+- names are 1 to 64 letters, digits, `.`, `_` or `-` and unique whatever the case, because they appear in audit records and snapshots;
+- the address must be a plain host name or IP address, and the port a valid TCP port;
+- the credential name must be one the credential loader accepts, and two names that would read the same environment variables (`fw-edge` and `FW_EDGE`) are refused;
+- two devices may not share one address and port, because the gateway allows one open session per device name, and two names for one management endpoint would let two sessions run against it at once;
+- the platform's allowlist must not be empty.
+
+The same check looks at the gateway tables and reports what could never work: an allowlist entry the hard rules would always refuse (a configuration command, a probe, anything that is not a `show` read), a session-setup entry that is not a read-only pager form, and a platform name no one supports. These entries are harmless, since the policy refuses them anyway, but they would otherwise fail silently at run time. The transport for a device is built by one function in the gateway package. It reads the credential from the environment (the password variables for an SSH device, the API key for a PAN-OS device, never the other kind), hands the transport the command policy, and sends nothing until a session connects.
+
 **Connection methods.**
 
 | Platform | Method | Read operations allowed |
