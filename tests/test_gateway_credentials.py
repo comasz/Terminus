@@ -55,3 +55,42 @@ def test_repr_and_str_never_show_secrets() -> None:
 def test_credential_cannot_be_pickled() -> None:
     with pytest.raises(TypeError):
         pickle.dumps(Credential(name="a", password="fake"))  # noqa: S106
+
+
+BOTH = {
+    "TERMINUS_CRED_DEV_USERNAME": "audit-user",
+    "TERMINUS_CRED_DEV_PASSWORD": "fake-password-not-real",
+    "TERMINUS_CRED_DEV_API_KEY": "fake-api-key-not-real",
+}
+
+
+def test_without_a_kind_the_api_key_wins() -> None:
+    cred = load_credential("dev", BOTH)
+    assert cred.api_key == "fake-api-key-not-real"
+    assert cred.username == ""
+
+
+def test_the_password_kind_ignores_an_api_key() -> None:
+    cred = load_credential("dev", BOTH, kind="password")
+    assert (cred.username, cred.password) == ("audit-user", "fake-password-not-real")
+    assert cred.api_key == ""
+
+
+def test_the_api_key_kind_ignores_a_password() -> None:
+    cred = load_credential("dev", BOTH, kind="api_key")
+    assert cred.api_key == "fake-api-key-not-real"
+    assert cred.password == ""
+
+
+def test_the_api_key_kind_does_not_fall_back_to_a_password() -> None:
+    env = {k: v for k, v in BOTH.items() if not k.endswith("API_KEY")}
+    with pytest.raises(CredentialError, match="TERMINUS_CRED_DEV_API_KEY") as info:
+        load_credential("dev", env, kind="api_key")
+    assert "fake-password-not-real" not in str(info.value)
+
+
+def test_the_password_kind_does_not_use_an_api_key_alone() -> None:
+    env = {"TERMINUS_CRED_DEV_API_KEY": "fake-api-key-not-real"}
+    with pytest.raises(CredentialError) as info:
+        load_credential("dev", env, kind="password")
+    assert str(info.value) == "missing environment variable TERMINUS_CRED_DEV_USERNAME"

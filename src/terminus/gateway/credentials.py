@@ -12,10 +12,13 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Literal
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PREFIX = "TERMINUS_CRED_"
 _MASK = "***"
+
+CredentialKind = Literal["password", "api_key"]
 
 
 class CredentialError(Exception):
@@ -47,16 +50,27 @@ def env_var_prefix(name: str) -> str:
     return f"{_PREFIX}{name.upper().replace('-', '_')}_"
 
 
-def load_credential(name: str, environ: Mapping[str, str]) -> Credential:
-    """Load a credential by name from ``environ`` (pass ``os.environ`` in production)."""
+def load_credential(
+    name: str, environ: Mapping[str, str], *, kind: CredentialKind | None = None
+) -> Credential:
+    """Load a credential by name from ``environ`` (pass ``os.environ`` in production).
+
+    ``kind`` says which variables the device needs. With ``"password"`` only the username
+    and password are read, with ``"api_key"`` only the API key. With no kind the API key is
+    used when it is set, else the username and password.
+    """
     prefix = env_var_prefix(name)
-    api_key = environ.get(prefix + "API_KEY", "")
-    if api_key:
-        return Credential(name=name, api_key=api_key)
+    if kind != "password":
+        api_key = environ.get(prefix + "API_KEY", "")
+        if api_key:
+            return Credential(name=name, api_key=api_key)
+        if kind == "api_key":
+            raise CredentialError(f"missing environment variable {prefix}API_KEY")
     username = environ.get(prefix + "USERNAME", "")
     password = environ.get(prefix + "PASSWORD", "")
     if not username:
-        raise CredentialError(f"missing environment variable {prefix}USERNAME or {prefix}API_KEY")
+        either = "" if kind == "password" else f" or {prefix}API_KEY"
+        raise CredentialError(f"missing environment variable {prefix}USERNAME{either}")
     if not password:
         raise CredentialError(f"missing environment variable {prefix}PASSWORD")
     return Credential(name=name, username=username, password=password)
