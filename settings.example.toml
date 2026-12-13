@@ -49,6 +49,24 @@ ios = ["terminal length 0"]
 nxos = ["terminal length 0"]
 junos = ["set cli screen-length 0"]
 
+# The device inventory: one [[devices]] table per device. The default is no devices.
+# The credential is a name; its secret is read from the environment when connecting:
+# TERMINUS_CRED_<NAME>_API_KEY for the PAN-OS API, TERMINUS_CRED_<NAME>_USERNAME and
+# TERMINUS_CRED_<NAME>_PASSWORD for SSH (the name is upper-cased, "-" becomes "_").
+#
+# [[devices]]
+# name = "fw-edge-1"           # unique; letters, digits, ".", "_" and "-"
+# vendor = "panos"             # panos, asa, ios, nxos or junos
+# address = "fw-edge-1.example.com"
+# method = "api"               # "api" (PAN-OS) or "ssh" (the rest); empty = the usual one
+# port = 443                   # 0 = the method's usual port (443 for the API, 22 for SSH)
+# credential = "fw-edge"       # empty = the device name
+#
+# [[devices]]
+# name = "rtr-core-1"
+# vendor = "ios"
+# address = "192.0.2.10"
+
 # Redaction of secrets in configurations, applied before anything is stored. It fails
 # closed: a configuration that cannot be redacted completely is refused.
 [redaction]

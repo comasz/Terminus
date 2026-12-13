@@ -10,7 +10,7 @@ from settings: they come from the environment, by name, at connection time.
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import MISSING, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any, get_type_hints
 
@@ -111,6 +111,25 @@ class PanosApiSettings:
 
 
 @dataclass(frozen=True)
+class DeviceSettings:
+    """One device in the inventory (docs/01-collection-spec.md).
+
+    Only the shape is checked here; ``terminus.gateway.inventory`` validates the values and
+    refuses an inventory it cannot trust. A credential is named, never written down: the
+    secret itself comes from the environment when the connection is made.
+    """
+
+    name: str  # unique label used in audit records and snapshots
+    vendor: str  # panos, asa, ios, nxos or junos
+    address: str  # management host name or IP address
+    # How to reach the device: "ssh" or "api". Empty means the platform's usual method
+    # (the XML API for PAN-OS, SSH for the rest).
+    method: str = ""
+    port: int = 0  # 0 means the method's usual port (22 for SSH, 443 for the API)
+    credential: str = ""  # credential name; empty means the device name
+
+
+@dataclass(frozen=True)
 class GatewaySettings:
     """Per-vendor read allowlists (docs/01-collection-spec.md).
 
@@ -173,6 +192,7 @@ class Settings:
 
     collection: CollectionSettings = field(default_factory=CollectionSettings)
     gateway: GatewaySettings = field(default_factory=GatewaySettings)
+    devices: tuple[DeviceSettings, ...] = ()  # the device inventory: [[devices]] tables
     redaction: RedactionSettings = field(default_factory=RedactionSettings)
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
@@ -185,6 +205,13 @@ def _build[T](cls: type[T], data: dict[str, Any], where: str) -> T:
     unknown = sorted(set(data) - known)
     if unknown:
         raise SettingsError(f"unknown setting(s) in [{where}]: {', '.join(unknown)}")
+    missing = sorted(
+        f.name
+        for f in fields(cls)  # type: ignore[arg-type]
+        if f.default is MISSING and f.default_factory is MISSING and f.name not in data
+    )
+    if missing:
+        raise SettingsError(f"missing setting(s) in [{where}]: {', '.join(missing)}")
     kwargs: dict[str, Any] = {}
     for name, value in data.items():
         kwargs[name] = _coerce(hints[name], value, f"{where}.{name}")
@@ -201,7 +228,7 @@ def _coerce(hint: Any, value: Any, path: str) -> Any:
         if not isinstance(value, list):
             raise SettingsError(f"{path} must be a list")
         item = hint.__args__[0]
-        return tuple(_coerce(item, v, path) for v in value)
+        return tuple(_coerce(item, v, f"{path}[{i}]") for i, v in enumerate(value))
     if origin is dict:
         if not isinstance(value, dict):
             raise SettingsError(f"{path} must be a table")

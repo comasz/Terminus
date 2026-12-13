@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from terminus.settings import Settings, SettingsError, load_settings
+from terminus.settings import DeviceSettings, Settings, SettingsError, load_settings
 
 EXAMPLE = Path(__file__).parent.parent / "settings.example.toml"
 
@@ -129,5 +129,55 @@ def test_panos_api_partial_override_keeps_other_defaults(tmp_path: Path) -> None
     ],
 )
 def test_invalid_panos_api_settings_rejected(tmp_path: Path, text: str) -> None:
+    with pytest.raises(SettingsError):
+        load_settings(write(tmp_path, text))
+
+
+def test_no_devices_by_default() -> None:
+    assert Settings().devices == ()
+
+
+def test_device_tables_are_loaded_in_order(tmp_path: Path) -> None:
+    text = """
+[[devices]]
+name = "fw1"
+vendor = "panos"
+address = "fw1.example.com"
+method = "api"
+port = 8443
+credential = "fw-edge"
+
+[[devices]]
+name = "rtr1"
+vendor = "ios"
+address = "192.0.2.10"
+"""
+    s = load_settings(write(tmp_path, text))
+    assert s.devices == (
+        DeviceSettings("fw1", "panos", "fw1.example.com", "api", 8443, "fw-edge"),
+        DeviceSettings("rtr1", "ios", "192.0.2.10"),
+    )
+    assert s.devices[1].method == ""
+    assert s.devices[1].port == 0
+    assert s.devices[1].credential == ""
+
+
+_DEVICE = 'name = "a"\nvendor = "ios"\naddress = "192.0.2.1"\n'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[[devices]]\nname = "a"\nvendor = "ios"\n',  # address missing
+        '[[devices]]\nvendor = "ios"\naddress = "192.0.2.1"\n',  # name missing
+        "[[devices]]\n" + _DEVICE + 'password = "x"\n',  # credentials never go in settings
+        "[[devices]]\n" + _DEVICE + 'port = "22"\n',
+        "[[devices]]\n" + _DEVICE + "port = true\n",
+        '[[devices]]\nname = 1\nvendor = "ios"\naddress = "192.0.2.1"\n',
+        'devices = "a"\n',
+        "devices = [1]\n",
+    ],
+)
+def test_invalid_device_tables_rejected(tmp_path: Path, text: str) -> None:
     with pytest.raises(SettingsError):
         load_settings(write(tmp_path, text))
