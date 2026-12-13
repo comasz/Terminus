@@ -238,14 +238,30 @@ class CommandPolicy:
 
 
 def allowlist_problems(settings: GatewaySettings) -> Mapping[str, list[str]]:
-    """List allowlist/session-setup entries the hard rules would always refuse.
+    """List allowlist entries the hard rules would always refuse.
 
-    Useful at start-up to warn the operator that an entry is dead weight.
+    The inventory check reports these at start-up, so a dead or dangerous entry is noticed
+    instead of being refused silently at run time.
     """
     policy = CommandPolicy(settings)
     problems: dict[str, list[str]] = {}
     for vendor, commands in settings.allowlists.items():
         bad = [c for c in commands if not policy.check(vendor, c).allowed]
+        if bad:
+            problems[vendor] = bad
+    return problems
+
+
+def session_setup_problems(settings: GatewaySettings) -> Mapping[str, list[str]]:
+    """List session-setup entries the gateway would never send.
+
+    Only the read-only pager forms are accepted, and only for the vendor they are listed
+    under; anything else is refused when a session opens, so it is better reported early.
+    """
+    policy = CommandPolicy(settings)
+    problems: dict[str, list[str]] = {}
+    for vendor, commands in settings.session_setup.items():
+        bad = [c for c in commands if not policy.check_session_setup(vendor, c).allowed]
         if bad:
             problems[vendor] = bad
     return problems
