@@ -75,6 +75,16 @@ class AuditLog:
     def path(self) -> Path:
         return self._path
 
+    def ensure_writable(self) -> None:
+        """Create the log file (owner-only) if needed and prove it can be appended to.
+
+        Writes nothing. Raises ``OSError`` if it cannot, so start-up can refuse to send any
+        command that could not then be recorded.
+        """
+        with self._lock:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            os.close(os.open(self._path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600))
+
     def record(
         self,
         *,
