@@ -10,6 +10,7 @@ command_timeout_seconds = 60
 max_retries = 2
 min_seconds_between_commands = 1.0
 keep_raw_configs = false
+snapshot_dir = "data/snapshots"
 
 [gateway]
 # Append-only audit log: one JSON line per command (device, command, time, duration,

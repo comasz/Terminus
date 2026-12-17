@@ -41,6 +41,12 @@ def test_redaction_defaults_fail_closed_and_can_be_tightened(tmp_path: Path) -> 
     assert s.redaction.max_line_length == 8192
 
 
+def test_snapshot_directory_defaults_under_the_ignored_data_dir(tmp_path: Path) -> None:
+    assert Settings().collection.snapshot_dir == "data/snapshots"
+    s = load_settings(write(tmp_path, '[collection]\nsnapshot_dir = "var/snaps"\n'))
+    assert s.collection.snapshot_dir == "var/snaps"
+
+
 def test_int_accepted_for_float(tmp_path: Path) -> None:
     s = load_settings(write(tmp_path, "[collection]\nmin_seconds_between_commands = 2\n"))
     assert s.collection.min_seconds_between_commands == 2.0
