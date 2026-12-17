@@ -21,6 +21,8 @@ The inventory is the `[[devices]]` list in the settings file, one table per devi
 
 The same check looks at the gateway tables and reports what could never work: an allowlist entry the hard rules would always refuse (a configuration command, a probe, anything that is not a `show` read), a session-setup entry that is not a read-only pager form, and a platform name no one supports. These entries are harmless, since the policy refuses them anyway, but they would otherwise fail silently at run time. The transport for a device is built by one function in the gateway package. It reads the credential from the environment (the password variables for an SSH device, the API key for a PAN-OS device, never the other kind), hands the transport the command policy, and sends nothing until a session connects.
 
+**Start-up.** `start_gateway(settings)` is the one place that wires the gateway together. It runs the inventory and gateway-table validation above, builds the command policy from the allowlists, and opens the audit log. It then proves the audit log can be appended to (creating it with owner-only permissions if it does not exist, and writing nothing), and refuses to start if it cannot: a command that cannot be recorded is not sent. It sends nothing and reads no credential. The runtime it returns opens a session by inventory name; the credential is read, and the transport built, only then, and an unknown name fails before any credential is read. A device object that is not the inventory's own entry for that name gets no transport.
+
 **Connection methods.**
 
 | Platform | Method | Read operations allowed |
