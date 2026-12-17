@@ -29,6 +29,8 @@ class CollectionSettings:
     max_retries: int = 2
     min_seconds_between_commands: float = 1.0  # per-device rate limit
     keep_raw_configs: bool = False  # raw configs are kept only if the operator enables it
+    # Where redacted snapshots are written, one directory per collection. Git-ignored.
+    snapshot_dir: str = "data/snapshots"
 
 
 def _default_allowlists() -> dict[str, tuple[str, ...]]:

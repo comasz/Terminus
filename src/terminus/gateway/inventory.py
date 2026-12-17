@@ -30,6 +30,11 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _DEFAULT_PORTS = {"ssh": 22, "api": 443}
 
 
+def is_valid_device_name(name: str) -> bool:
+    """True if ``name`` is a device name the inventory accepts (also safe as a path part)."""
+    return _NAME.fullmatch(name) is not None
+
+
 class Method(StrEnum):
     """How a device is reached. Values are the strings used in settings."""
 
@@ -145,7 +150,7 @@ def _check_device(
     entry: DeviceSettings, gateway: GatewaySettings, problems: list[str]
 ) -> InventoryDevice | None:
     start = len(problems)
-    if not _NAME.fullmatch(entry.name):
+    if not is_valid_device_name(entry.name):
         problems.append(
             "name must be 1-64 letters, digits, '.', '_' or '-', starting with a letter or digit"
         )

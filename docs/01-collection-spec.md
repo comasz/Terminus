@@ -21,6 +21,8 @@ The inventory is the `[[devices]]` list in the settings file, one table per devi
 
 The same check looks at the gateway tables and reports what could never work: an allowlist entry the hard rules would always refuse (a configuration command, a probe, anything that is not a `show` read), a session-setup entry that is not a read-only pager form, and a platform name no one supports. These entries are harmless, since the policy refuses them anyway, but they would otherwise fail silently at run time. The transport for a device is built by one function in the gateway package. It reads the credential from the environment (the password variables for an SSH device, the API key for a PAN-OS device, never the other kind), hands the transport the command policy, and sends nothing until a session connects.
 
+**Start-up.** `start_gateway(settings)` is the one place that wires the gateway together. It runs the inventory and gateway-table validation above, builds the command policy from the allowlists, and opens the audit log. It then proves the audit log can be appended to (creating it with owner-only permissions if it does not exist, and writing nothing), and refuses to start if it cannot: a command that cannot be recorded is not sent. It sends nothing and reads no credential. The runtime it returns opens a session by inventory name; the credential is read, and the transport built, only then, and an unknown name fails before any credential is read. A device object that is not the inventory's own entry for that name gets no transport.
+
 **Connection methods.**
 
 | Platform | Method | Read operations allowed |
@@ -144,6 +146,23 @@ The rules are strict on purpose:
 ## Config snapshots
 
 Each successful collection produces a snapshot: the redacted configs for all devices at one time, plus metadata (device, platform, time, hash). Snapshots are the input to analysis. Differences between snapshots are kept, so a newly opened rule can be traced to the day it appeared.
+
+**The snapshot store.** Snapshots live under `[collection] snapshot_dir` (default `data/snapshots`, git-ignored), one directory per collection, named by its UTC time to the second (`20261217T020005Z`):
+
+```
+<snapshot_dir>/<id>/manifest.json
+<snapshot_dir>/<id>/devices/<device>/<artefact>.txt
+```
+
+The manifest holds the format version, the id and time, and for each stored configuration its device, platform, artefact name (for example `running-config`), size, line count, SHA-256 and redaction report (replacement counts and dropped line numbers, never values), plus the devices whose collection failed, each with an error class name and no text. It holds no configuration text.
+
+- **Only redacted text.** The store accepts `RedactedConfig` values from the redaction engine and nothing else, and checks that each was redacted for the platform it is filed under. There is no way to hand it a raw string.
+- **Append-only.** A snapshot is written under a temporary name, flushed, and renamed into place, so a reader never sees a half-written snapshot, and a failed write leaves nothing behind. A snapshot is never replaced: a second one for the same second is refused. A snapshot needs at least one configuration.
+- **Plain names.** Device names follow the inventory rule, artefact names are lower-case letters, digits, `.`, `_` and `-` (up to 64), and two spellings of one device name that differ only in case are refused, so no name can leave its folder or collide on a case-insensitive file system. Devices sit under `devices/` so that a device can never clash with the manifest.
+- **Owner-only files.** Folders are created with mode 0700 and files with 0600.
+- **Checked on read.** Reading a snapshot validates the manifest field by field (a wrong shape, an unknown format, an id or time that does not match the folder, a malformed hash, or a repeated entry is corruption), refuses links and anything that is not a plain directory or file, never opens a pipe, never reads more than the manifest claims, and compares the size and SHA-256 of each file with the manifest. `verify` also fails if the snapshot holds a file the manifest does not list. A damaged snapshot is reported, not repaired, and errors never quote configuration text.
+
+Pruning by `[retention] snapshot_days` and comparing two snapshots are separate steps.
 
 ## Traffic records
 
