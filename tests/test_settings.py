@@ -187,3 +187,12 @@ _DEVICE = 'name = "a"\nvendor = "ios"\naddress = "192.0.2.1"\n'
 def test_invalid_device_tables_rejected(tmp_path: Path, text: str) -> None:
     with pytest.raises(SettingsError):
         load_settings(write(tmp_path, text))
+
+
+def test_diff_settings_default_and_load(tmp_path: Path) -> None:
+    assert Settings().collection.diff_context_lines == 3
+    assert Settings().collection.diff_max_lines == 2000
+    s = load_settings(
+        write(tmp_path, "[collection]\ndiff_context_lines = 1\ndiff_max_lines = 50\n")
+    )
+    assert (s.collection.diff_context_lines, s.collection.diff_max_lines) == (1, 50)
