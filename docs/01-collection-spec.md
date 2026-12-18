@@ -162,7 +162,17 @@ The manifest holds the format version, the id and time, and for each stored conf
 - **Owner-only files.** Folders are created with mode 0700 and files with 0600.
 - **Checked on read.** Reading a snapshot validates the manifest field by field (a wrong shape, an unknown format, an id or time that does not match the folder, a malformed hash, or a repeated entry is corruption), refuses links and anything that is not a plain directory or file, never opens a pipe, never reads more than the manifest claims, and compares the size and SHA-256 of each file with the manifest. `verify` also fails if the snapshot holds a file the manifest does not list. A damaged snapshot is reported, not repaired, and errors never quote configuration text.
 
-Pruning by `[retention] snapshot_days` and comparing two snapshots are separate steps.
+**Comparing two snapshots.** `terminus.collect.diff.compare(store, old_id, new_id)` lists every device and artefact of both snapshots, sorted by name, as one of:
+- `added` (only in the newer snapshot), `removed` (only in the older one), `changed` (in both, text differs), `unchanged`;
+- `unknown`: in one snapshot only, and the device is listed among the failed collections of the other. A pull that failed is not a deleted configuration, and is not a new one either, so it is never reported as removed or added.
+
+A changed configuration comes with exact counts of added and removed lines and a unified diff (headers name `<snapshot id>/<device>/<artefact>`; context lines are taken from the newer text). The diff text is cut at `[collection] diff_max_lines` lines (default 2000) and flagged as cut; the counts stay exact. `[collection] diff_context_lines` (default 3) sets the context around each change. Notes:
+- Placeholders are numbered per configuration, so one new secret near the top would renumber every later placeholder. They are therefore compared by kind with the number dropped: `<redacted:snmp-community:2>` equals `<redacted:snmp-community:5>`. The price is that a secret that was rotated cannot be seen, since no value is stored; a change in *which* kind of secret stands on a line, or a line moving, is still a change.
+- The two ends of a line (LF, CRLF, CR) are not a difference.
+- A device filed under another platform in the newer snapshot is `changed` and flagged `vendor_changed`, even when the text is the same.
+- Device names are matched without regard to case. Files are read through the store, so a damaged snapshot stops the comparison with an error and never gives a diff.
+
+Pruning by `[retention] snapshot_days` is a separate step.
 
 ## Traffic records
 
