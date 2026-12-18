@@ -172,7 +172,12 @@ A changed configuration comes with exact counts of added and removed lines and a
 - A device filed under another platform in the newer snapshot is `changed` and flagged `vendor_changed`, even when the text is the same.
 - Device names are matched without regard to case. Files are read through the store, so a damaged snapshot stops the comparison with an error and never gives a diff.
 
-Pruning by `[retention] snapshot_days` is a separate step.
+**Pruning.** `SnapshotStore.prune(now, keep_days)` deletes the snapshots taken more than `[retention] snapshot_days` days (default 365, at least 1) before `now` and returns the ids it removed, the number of stale temporary folders removed, and the names it could not delete.
+- The age comes from the id in the folder name, so a damaged snapshot can be pruned like any other.
+- The newest snapshot, and the newest one that can be read, are never deleted, however old, so analysis always has input. A snapshot dated in the future is kept.
+- A snapshot is renamed to a hidden `.<id>.<random>.pruning` folder and then deleted, so a reader sees a snapshot whole or not at all. A crash between the two leaves a hidden folder that the next prune removes.
+- A temporary folder left by a killed save (`.<id>.<random>.tmp`) or a killed prune is removed once it is older than `[retention] stale_staging_hours` (default 24), so a save that is still running is never disturbed.
+- Only plain directories whose names are exactly a snapshot id or a leftover name are touched. A link or a file with such a name is left alone and reported, links inside a snapshot are removed, never followed, and anything else in the store folder is ignored. One folder that cannot be deleted is reported and the rest go on.
 
 ## Traffic records
 
