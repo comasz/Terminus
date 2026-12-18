@@ -196,3 +196,10 @@ def test_diff_settings_default_and_load(tmp_path: Path) -> None:
         write(tmp_path, "[collection]\ndiff_context_lines = 1\ndiff_max_lines = 50\n")
     )
     assert (s.collection.diff_context_lines, s.collection.diff_max_lines) == (1, 50)
+
+
+def test_retention_staging_age_defaults_and_loads(tmp_path: Path) -> None:
+    assert Settings().retention.stale_staging_hours == 24
+    s = load_settings(write(tmp_path, "[retention]\nstale_staging_hours = 2\n"))
+    assert s.retention.stale_staging_hours == 2
+    assert s.retention.snapshot_days == 365

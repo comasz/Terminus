@@ -97,4 +97,6 @@ critical = 10
 
 [retention]
 snapshot_days = 365
+# Temporary snapshot folders older than this were left by a killed run and are removed.
+stale_staging_hours = 24
 flow_days = 30

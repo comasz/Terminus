@@ -188,7 +188,10 @@ class AnalysisSettings:
 class RetentionSettings:
     """How long stored data is kept."""
 
-    snapshot_days: int = 365
+    snapshot_days: int = 365  # older snapshots are pruned; the newest readable one is kept
+    # A snapshot being written lives under a temporary name. One older than this was left by
+    # a run that was killed, and pruning removes it.
+    stale_staging_hours: int = 24
     flow_days: int = 30
 
 
