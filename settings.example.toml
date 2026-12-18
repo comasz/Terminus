@@ -11,6 +11,10 @@ max_retries = 2
 min_seconds_between_commands = 1.0
 keep_raw_configs = false
 snapshot_dir = "data/snapshots"
+# Comparing two snapshots: context lines around a change, and the most diff lines kept
+# per configuration (the added and removed counts stay exact when the text is cut).
+diff_context_lines = 3
+diff_max_lines = 2000
 
 [gateway]
 # Append-only audit log: one JSON line per command (device, command, time, duration,
@@ -93,4 +97,6 @@ critical = 10
 
 [retention]
 snapshot_days = 365
+# Temporary snapshot folders older than this were left by a killed run and are removed.
+stale_staging_hours = 24
 flow_days = 30

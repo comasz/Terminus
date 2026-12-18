@@ -31,7 +31,7 @@ import stat
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +50,8 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _REPORT_KEYS = {"vendor", "replacements", "distinct_secrets", "dropped_lines"}
 _MANIFEST = "manifest.json"
+# Leftovers of a save that was killed (".tmp") or of a prune that was killed ("pruning").
+_LEFTOVER = re.compile(r"\.(\d{8}T\d{6}Z)\.[0-9a-f]{32}\.(tmp|pruning)")
 _DEVICES = "devices"
 
 
@@ -103,6 +105,15 @@ class StoredItem:
     size_bytes: int
     line_count: int
     report: Mapping[str, Any]  # RedactionReport.to_dict(): counts and line numbers only
+
+
+@dataclass(frozen=True)
+class PruneResult:
+    """What ``SnapshotStore.prune`` did. Names only, never any text."""
+
+    removed: tuple[str, ...]  # ids of the snapshots that were deleted, oldest first
+    removed_leftovers: int  # stale temporary folders deleted
+    failed: tuple[str, ...]  # ids or folder names that could not be deleted
 
 
 @dataclass(frozen=True)
@@ -213,6 +224,86 @@ class SnapshotStore:
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
             raise
+
+    # -- pruning ---------------------------------------------------------------------------
+
+    def prune(
+        self,
+        now: datetime,
+        keep_days: int,
+        stale_staging_after: timedelta = timedelta(hours=24),
+    ) -> PruneResult:
+        """Delete snapshots taken more than ``keep_days`` days before ``now``.
+
+        The age is read from the snapshot's folder name, so a damaged snapshot can be pruned
+        too. The newest snapshot and the newest readable one are never deleted, however old,
+        so the analysis always has something to work on. Temporary folders left by a killed
+        save or prune are deleted once they are older than ``stale_staging_after``. A
+        snapshot is first renamed out of sight and then deleted, so a reader sees it whole or
+        not at all; links are never followed, and nothing outside the store is touched.
+        Anything that cannot be deleted is reported in ``failed`` and the rest goes on.
+        """
+        if now.tzinfo is None:
+            raise ValueError("now must have a time zone")
+        if not _is_count(keep_days) or keep_days < 1:
+            raise ValueError("keep_days must be a positive integer")
+        if stale_staging_after < timedelta(0):
+            raise ValueError("stale_staging_after cannot be negative")
+        if not self._root.is_dir():
+            return PruneResult((), 0, ())
+        ids: list[str] = []
+        leftovers: list[str] = []
+        with os.scandir(self._root) as entries:
+            for entry in entries:
+                if _ID.fullmatch(entry.name):
+                    ids.append(entry.name)
+                elif _LEFTOVER.fullmatch(entry.name):
+                    leftovers.append(entry.name)
+        ids.sort()
+        protected = set(ids[-1:])
+        for sid in reversed(ids):
+            try:
+                self.info(sid)
+            except SnapshotError:
+                continue
+            protected.add(sid)
+            break
+        cutoff = now - timedelta(days=keep_days)
+        removed: list[str] = []
+        failed: list[str] = []
+        for sid in ids:
+            taken = datetime.strptime(sid, _ID_FORMAT).replace(tzinfo=UTC)  # noqa: DTZ007
+            if sid in protected or taken >= cutoff:
+                continue
+            (removed if self._delete(sid, sid) else failed).append(sid)
+        stale = now.timestamp() - stale_staging_after.total_seconds()
+        gone = 0
+        for name in sorted(leftovers):
+            try:
+                if os.lstat(self._root / name).st_mtime >= stale:
+                    continue
+            except OSError:
+                continue
+            if self._delete(name, name):
+                gone += 1
+            else:
+                failed.append(name)
+        return PruneResult(tuple(removed), gone, tuple(failed))
+
+    def _delete(self, name: str, label: str) -> bool:
+        """Delete the plain directory ``name`` under the root. False if it was not possible."""
+        folder = self._root / name
+        try:
+            if not stat.S_ISDIR(os.lstat(folder).st_mode):
+                return False  # a link or a file named like a snapshot is left alone
+            if _LEFTOVER.fullmatch(name) is None:
+                hidden = self._root / f".{label}.{uuid.uuid4().hex}.pruning"
+                folder.rename(hidden)
+                folder = hidden
+            shutil.rmtree(folder)
+        except OSError:
+            return False
+        return True
 
     # -- reading ---------------------------------------------------------------------------
 

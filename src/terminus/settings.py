@@ -31,6 +31,10 @@ class CollectionSettings:
     keep_raw_configs: bool = False  # raw configs are kept only if the operator enables it
     # Where redacted snapshots are written, one directory per collection. Git-ignored.
     snapshot_dir: str = "data/snapshots"
+    # Comparing two snapshots: lines of context around each change, and the most diff lines
+    # kept for one configuration (the line counts stay exact when the text is cut).
+    diff_context_lines: int = 3
+    diff_max_lines: int = 2000
 
 
 def _default_allowlists() -> dict[str, tuple[str, ...]]:
@@ -184,7 +188,10 @@ class AnalysisSettings:
 class RetentionSettings:
     """How long stored data is kept."""
 
-    snapshot_days: int = 365
+    snapshot_days: int = 365  # older snapshots are pruned; the newest readable one is kept
+    # A snapshot being written lives under a temporary name. One older than this was left by
+    # a run that was killed, and pruning removes it.
+    stale_staging_hours: int = 24
     flow_days: int = 30
 
 
