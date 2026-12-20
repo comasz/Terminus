@@ -16,6 +16,16 @@ snapshot_dir = "data/snapshots"
 diff_context_lines = 3
 diff_max_lines = 2000
 
+# The read command whose output is the device configuration that is redacted and stored,
+# per platform. Each must also be on that platform's allowlist below. Junos must be asked
+# for the "display set" form, which the redaction rules read.
+[collection.config_commands]
+panos = "export configuration"
+asa = "show running-config"
+ios = "show running-config"
+nxos = "show running-config"
+junos = "show configuration | display set"
+
 [gateway]
 # Append-only audit log: one JSON line per command (device, command, time, duration,
 # outcome). Never credentials, never command output.
