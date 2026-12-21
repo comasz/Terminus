@@ -19,6 +19,16 @@ class SettingsError(ValueError):
     """Raised when a settings file is malformed or holds an invalid value."""
 
 
+def _default_config_commands() -> dict[str, str]:
+    return {
+        "panos": "export configuration",
+        "asa": "show running-config",
+        "ios": "show running-config",
+        "nxos": "show running-config",
+        "junos": "show configuration | display set",
+    }
+
+
 @dataclass(frozen=True)
 class CollectionSettings:
     """Read-only collection behaviour (docs/01-collection-spec.md)."""
@@ -35,6 +45,10 @@ class CollectionSettings:
     # kept for one configuration (the line counts stay exact when the text is cut).
     diff_context_lines: int = 3
     diff_max_lines: int = 2000
+    # The one read command, per platform, whose output is the device configuration that is
+    # redacted and stored. It must also be on that platform's allowlist, or collection
+    # refuses to start.
+    config_commands: dict[str, str] = field(default_factory=_default_config_commands)
 
 
 def _default_allowlists() -> dict[str, tuple[str, ...]]:

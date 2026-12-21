@@ -203,3 +203,25 @@ def test_retention_staging_age_defaults_and_loads(tmp_path: Path) -> None:
     s = load_settings(write(tmp_path, "[retention]\nstale_staging_hours = 2\n"))
     assert s.retention.stale_staging_hours == 2
     assert s.retention.snapshot_days == 365
+
+
+def test_config_commands_default_per_platform() -> None:
+    commands = Settings().collection.config_commands
+    assert commands == {
+        "panos": "export configuration",
+        "asa": "show running-config",
+        "ios": "show running-config",
+        "nxos": "show running-config",
+        "junos": "show configuration | display set",
+    }
+
+
+def test_config_commands_load_and_reject_wrong_types(tmp_path: Path) -> None:
+    s = load_settings(
+        write(tmp_path, '[collection.config_commands]\nios = "show startup-config"\n')
+    )
+    assert s.collection.config_commands == {"ios": "show startup-config"}
+    with pytest.raises(SettingsError):
+        load_settings(write(tmp_path, "[collection.config_commands]\nios = 3\n"))
+    with pytest.raises(SettingsError):
+        load_settings(write(tmp_path, '[collection]\nconfig_commands = ["show running-config"]\n'))
