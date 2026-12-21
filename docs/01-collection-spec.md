@@ -162,6 +162,19 @@ The manifest holds the format version, the id and time, and for each stored conf
 - **Owner-only files.** Folders are created with mode 0700 and files with 0600.
 - **Checked on read.** Reading a snapshot validates the manifest field by field (a wrong shape, an unknown format, an id or time that does not match the folder, a malformed hash, or a repeated entry is corruption), refuses links and anything that is not a plain directory or file, never opens a pipe, never reads more than the manifest claims, and compares the size and SHA-256 of each file with the manifest. `verify` also fails if the snapshot holds a file the manifest does not list. A damaged snapshot is reported, not repaired, and errors never quote configuration text.
 
+**Collecting the devices.** `terminus.collect.collector.Collector(runtime, store, environ).run()` takes the started gateway (see start-up above) and visits every device of the inventory in name order. For each device it opens an audited gateway session, sends the one read command named for its platform in `[collection.config_commands]`, hands the answer to the redaction engine and keeps only the resulting `RedactedConfig`. The configurations of one run are written as one snapshot under the artefact name `running-config`. Raw text lives in one local variable of one function: it is not stored, logged or put into an error.
+
+| Platform | Default command |
+| --- | --- |
+| PAN-OS | `export configuration` |
+| ASA, IOS, NX-OS | `show running-config` |
+| Junos | `show configuration \| display set` |
+
+- **Checked before anything is sent.** Every platform in use needs a command that the gateway would send (it is on that platform's allowlist and passes the refusal rules); a missing command, a command the gateway would refuse, or a platform name that does not exist stops the collector with every problem listed. Junos must be asked for the `display set` form, which is the one the redaction rules read.
+- **One failing device does not stop the run.** A device that cannot be reached, a command that is refused or fails, an empty answer, or a configuration the redaction engine refuses is recorded in the snapshot as a failed collection with an error class name and no text, and the next device is collected. Nothing of that device is stored.
+- **Nothing to store, no snapshot.** If no device could be collected, no snapshot is written (a snapshot needs at least one configuration); the result still lists every failure and the audit log holds every action.
+- **No new way to a device.** The collector sends nothing itself and imports no device client; every command goes through a gateway session, which applies the policy, the rate limit and the audit log.
+
 **Comparing two snapshots.** `terminus.collect.diff.compare(store, old_id, new_id)` lists every device and artefact of both snapshots, sorted by name, as one of:
 - `added` (only in the newer snapshot), `removed` (only in the older one), `changed` (in both, text differs), `unchanged`;
 - `unknown`: in one snapshot only, and the device is listed among the failed collections of the other. A pull that failed is not a deleted configuration, and is not a new one either, so it is never reported as removed or added.
