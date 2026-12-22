@@ -4,7 +4,11 @@
 register_path = "register.local.yaml"
 
 [collection]
+# When scheduled pulls run: five-field cron expression (minute hour day-of-month month
+# day-of-week), read in UTC. A run that is missed is not made up for; the next one is waited for.
 schedule_cron = "0 2 * * *"
+# A run never starts sooner than this after the previous one started, whatever the schedule.
+min_minutes_between_runs = 15
 connect_timeout_seconds = 15
 command_timeout_seconds = 60
 max_retries = 2
