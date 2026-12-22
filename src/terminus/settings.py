@@ -33,7 +33,11 @@ def _default_config_commands() -> dict[str, str]:
 class CollectionSettings:
     """Read-only collection behaviour (docs/01-collection-spec.md)."""
 
-    schedule_cron: str = "0 2 * * *"  # when scheduled pulls run
+    # When scheduled pulls run: a five-field cron expression, read in UTC.
+    schedule_cron: str = "0 2 * * *"
+    # The scheduler never starts a run sooner than this many minutes after the previous run
+    # started, whatever the schedule says, so a mistyped schedule cannot hammer the devices.
+    min_minutes_between_runs: int = 15
     connect_timeout_seconds: int = 15
     command_timeout_seconds: int = 60
     max_retries: int = 2
