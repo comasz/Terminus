@@ -203,6 +203,77 @@ class AnalysisSettings:
 
 
 @dataclass(frozen=True)
+class SubnetMapping:
+    """One subnet assigned to an environment (docs/02-analysis-spec.md)."""
+
+    prefix: str  # network in CIDR form with no host bits set, IPv4 or IPv6
+    environment: str
+
+
+@dataclass(frozen=True)
+class VlanMapping:
+    """One VLAN assigned to an environment. VLAN numbers are local to a device or site."""
+
+    vlan: int  # 1 to 4094
+    environment: str
+    device: str = ""  # an inventory device name; empty means the number holds on every device
+
+
+@dataclass(frozen=True)
+class ZoneMapping:
+    """One firewall zone assigned to an environment, by its exact name (case is ignored)."""
+
+    zone: str
+    environment: str
+    device: str = ""  # an inventory device name; empty means the name holds on every device
+
+
+@dataclass(frozen=True)
+class DeviceMapping:
+    """A whole device assigned to an environment."""
+
+    device: str  # an inventory device name
+    environment: str
+
+
+@dataclass(frozen=True)
+class PairRule:
+    """Whether traffic from one environment to another is allowed.
+
+    ``source`` and ``destination`` are environment names or ``*`` for any environment.
+    """
+
+    source: str
+    destination: str
+    allowed: bool = True
+
+
+def _default_pair_rules() -> tuple[PairRule, ...]:
+    # Shared services (name service, time, monitoring) talk to everything and are reached
+    # from everywhere; every other pair is not allowed unless it is the same environment.
+    return (PairRule("shared", "*"), PairRule("*", "shared"))
+
+
+@dataclass(frozen=True)
+class EnvironmentSettings:
+    """The settings-file map of subnets, VLANs, zones and devices to environments.
+
+    This source always wins over NetBox and zone-name inference. Anything that matches no
+    mapping is the reserved environment ``unknown``, which is reported, never guessed.
+    """
+
+    # The environments in use. "unknown" is reserved and must not be listed.
+    names: tuple[str, ...] = ("prod", "staging", "dev", "shared", "external")
+    subnets: tuple[SubnetMapping, ...] = ()
+    vlans: tuple[VlanMapping, ...] = ()
+    zones: tuple[ZoneMapping, ...] = ()
+    devices: tuple[DeviceMapping, ...] = ()
+    # Which environment pairs may talk. A pair no rule names is allowed only inside one
+    # environment. The most specific rule wins; at equal specificity "not allowed" wins.
+    pairs: tuple[PairRule, ...] = field(default_factory=_default_pair_rules)
+
+
+@dataclass(frozen=True)
 class RetentionSettings:
     """How long stored data is kept."""
 
@@ -222,6 +293,7 @@ class Settings:
     devices: tuple[DeviceSettings, ...] = ()  # the device inventory: [[devices]] tables
     redaction: RedactionSettings = field(default_factory=RedactionSettings)
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
+    environments: EnvironmentSettings = field(default_factory=EnvironmentSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
     register_path: str = "register.local.yaml"  # location of the approved-flow register
 

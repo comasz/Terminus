@@ -2,7 +2,17 @@ from pathlib import Path
 
 import pytest
 
-from terminus.settings import DeviceSettings, Settings, SettingsError, load_settings
+from terminus.settings import (
+    DeviceMapping,
+    DeviceSettings,
+    PairRule,
+    Settings,
+    SettingsError,
+    SubnetMapping,
+    VlanMapping,
+    ZoneMapping,
+    load_settings,
+)
 
 EXAMPLE = Path(__file__).parent.parent / "settings.example.toml"
 
@@ -225,3 +235,64 @@ def test_config_commands_load_and_reject_wrong_types(tmp_path: Path) -> None:
         load_settings(write(tmp_path, "[collection.config_commands]\nios = 3\n"))
     with pytest.raises(SettingsError):
         load_settings(write(tmp_path, '[collection]\nconfig_commands = ["show running-config"]\n'))
+
+
+def test_environment_defaults() -> None:
+    env = Settings().environments
+    assert env.names == ("prod", "staging", "dev", "shared", "external")
+    assert (env.subnets, env.vlans, env.zones, env.devices) == ((), (), (), ())
+    assert [(p.source, p.destination, p.allowed) for p in env.pairs] == [
+        ("shared", "*", True),
+        ("*", "shared", True),
+    ]
+
+
+def test_environment_tables(tmp_path: Path) -> None:
+    text = """
+[environments]
+names = ["prod", "dev"]
+
+[[environments.subnets]]
+prefix = "192.0.2.0/24"
+environment = "prod"
+
+[[environments.vlans]]
+vlan = 120
+environment = "dev"
+device = "rtr-1"
+
+[[environments.zones]]
+zone = "DMZ"
+environment = "dev"
+
+[[environments.devices]]
+device = "fw-1"
+environment = "prod"
+
+[[environments.pairs]]
+source = "dev"
+destination = "prod"
+allowed = false
+"""
+    env = load_settings(write(tmp_path, text)).environments
+    assert env.names == ("prod", "dev")
+    assert env.subnets == (SubnetMapping("192.0.2.0/24", "prod"),)
+    assert env.vlans == (VlanMapping(120, "dev", "rtr-1"),)
+    assert env.zones == (ZoneMapping("DMZ", "dev"),)
+    assert env.devices == (DeviceMapping("fw-1", "prod"),)
+    assert env.pairs == (PairRule("dev", "prod", False),)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[[environments.subnets]]\nprefix = "192.0.2.0/24"\n',  # no environment
+        '[[environments.vlans]]\nvlan = "120"\nenvironment = "dev"\n',  # wrong type
+        '[[environments.zones]]\nzone = "x"\nenvironment = "dev"\ncolour = "red"\n',  # unknown key
+        '[[environments.pairs]]\nsource = "dev"\ndestination = "prod"\nallowed = 1\n',  # not bool
+        "[environments]\nsubnets = []\nzones = 3\n",
+    ],
+)
+def test_environment_tables_reject_bad_shapes(tmp_path: Path, text: str) -> None:
+    with pytest.raises(SettingsError):
+        load_settings(write(tmp_path, text))
