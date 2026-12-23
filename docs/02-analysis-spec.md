@@ -16,6 +16,19 @@ Every address, subnet, VLAN and firewall zone is assigned to one environment, su
 
 Anything that matches none is `unknown`, which is itself reported, because an unmapped segment is a gap in boundary control. The settings file also says which environment pairs may talk (for example `shared` to everything, `dev` never to `prod`), with exceptions only through the approved-flow register.
 
+### The settings map
+
+The first source is a set of tables under `[environments]` in the settings file (see `settings.example.toml`):
+
+- `names`: the environments in use. `unknown` is reserved for anything no source places, and cannot be listed or mapped to. Names are 1 to 32 characters: a lower-case letter, then lower-case letters, digits, `_` or `-`.
+- `[[environments.subnets]]`: a CIDR prefix (IPv4 or IPv6, no host bits set) and an environment. An address or network takes the environment of the most specific mapped subnet that contains it. A `/0` is refused because it would hide every gap, and so is an IPv6 prefix in the IPv4-mapped range (write it as IPv4; a mapped address is looked up as the IPv4 address it carries). A network wider than every mapped subnet is `unknown` for a plain lookup; the model can also list every mapped subnet that overlaps a network, which is how a wide rule such as `10.0.0.0/8` is seen to reach several environments.
+- `[[environments.vlans]]`: a VLAN number (1 to 4094) and an environment, optionally for one inventory device (VLAN numbers are local to a site or device). An entry for the device beats a global one.
+- `[[environments.zones]]`: an exact zone name (case ignored; no patterns, those belong to zone-name inference) and an environment, optionally for one device.
+- `[[environments.devices]]`: a whole device and an environment.
+- `[[environments.pairs]]`: `source`, `destination` (environment names, `unknown`, or `*`) and `allowed`. A pair no rule names is allowed only inside one environment, and `unknown` is never allowed with anything. The most specific rule wins (two names beat one name, one beats `*`); at equal specificity `allowed = false` wins; if equally specific rules agree, the one listed first is reported. The defaults let `shared` talk to and be reached from every environment. Exceptions to the pairs are made through the approved-flow register only, never here.
+
+The tables are validated as a whole at start-up and every problem is reported together: an unknown or reserved environment name, a subnet with host bits or mapped twice, a VLAN out of range, a zone or device mapped twice, a device that is not in the `[[devices]]` inventory, a rule that names an environment that is not declared (so removing `shared` from `names` means rewriting the default pairs too). Messages quote setting values escaped and cut short. Each lookup says which source and which entry placed the environment (for example `subnet 192.0.2.0/24`), so a finding can show its evidence. Nothing here touches a device or the network.
+
 ## The approved-flow register
 
 A version-controlled file kept by the operator. Each entry is an approved flow:
