@@ -109,6 +109,47 @@ medium = 3
 high = 7
 critical = 10
 
+# The environment model: which environment each subnet, VLAN, zone and device belongs to.
+# This map always wins over NetBox and zone-name inference. Anything it does not cover is
+# the reserved environment "unknown", which is reported as a gap, never guessed.
+[environments]
+# "unknown" is reserved and must not be listed.
+names = ["prod", "staging", "dev", "shared", "external"]
+
+# Which environment pairs may talk. "*" means any environment. A pair no rule names is
+# allowed only inside one environment. The most specific rule wins; at equal specificity
+# "allowed = false" wins. Exceptions are made through the approved-flow register only.
+[[environments.pairs]]
+source = "shared"
+destination = "*"
+allowed = true
+
+[[environments.pairs]]
+source = "*"
+destination = "shared"
+allowed = true
+
+# Subnets (CIDR, no host bits set; the most specific subnet wins; /0 is refused):
+# [[environments.subnets]]
+# prefix = "10.20.0.0/16"
+# environment = "prod"
+#
+# VLANs (1-4094; device = an inventory device name, empty = every device):
+# [[environments.vlans]]
+# vlan = 120
+# environment = "dev"
+# device = "rtr-core-1"
+#
+# Firewall zones (exact name, case ignored; device as for VLANs):
+# [[environments.zones]]
+# zone = "DMZ"
+# environment = "external"
+#
+# A whole device:
+# [[environments.devices]]
+# device = "fw-edge-1"
+# environment = "shared"
+
 [retention]
 snapshot_days = 365
 # Temporary snapshot folders older than this were left by a killed run and are removed.
