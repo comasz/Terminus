@@ -6,3 +6,5 @@ tests/test_redact_framework.py:private-key:497
 # The same synthetic fake key blocks after the test file moved down a few lines.
 tests/test_redact_framework.py:private-key:502
 tests/test_redact_framework.py:private-key:506
+# A made-up NetBox token in the transport tests (not a real token).
+tests/test_envmodel_netbox_http.py:generic-api-key:22

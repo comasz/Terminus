@@ -39,6 +39,14 @@ BANNED_MODULES: frozenset[str] = frozenset(
 # Stdlib clients where the top-level package is too broad to ban outright.
 BANNED_DOTTED: frozenset[str] = frozenset({"http.client", "urllib.request"})
 
+# Reviewed exceptions: files outside the gateway that may import one named standard-library HTTP
+# client. NetBox is an inventory system, not a device, so its read-only GET transport lives in
+# the environment model package. Each entry is one file and one stdlib module; a device-client
+# package must never be listed here (tests/test_check_gateway.py pins this list).
+ALLOWED_OUTSIDE_GATEWAY: dict[Path, frozenset[str]] = {
+    Path("src") / "terminus" / "envmodel" / "netbox_http.py": frozenset({"http.client"}),
+}
+
 SCAN_ROOTS = ("src", "tests", "scripts")
 GATEWAY_DIR = Path("src") / "terminus" / "gateway"
 # This file lists the banned names by design.
@@ -49,6 +57,13 @@ def _is_banned(name: str) -> bool:
     if name.split(".")[0] in BANNED_MODULES:
         return True
     return any(name == d or name.startswith(d + ".") for d in BANNED_DOTTED)
+
+
+def _is_allowed(rel: Path, name: str) -> bool:
+    return any(
+        name == allowed or name.startswith(allowed + ".")
+        for allowed in ALLOWED_OUTSIDE_GATEWAY.get(rel, frozenset())
+    )
 
 
 def _imported_names(tree: ast.AST) -> Iterator[tuple[int, str]]:
@@ -87,7 +102,11 @@ def find_violations(root: Path) -> list[str]:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(rel))
             seen: set[tuple[int, str]] = set()
             for lineno, name in _imported_names(tree):
-                if _is_banned(name) and (lineno, name.split(".")[0]) not in seen:
+                if (
+                    _is_banned(name)
+                    and not _is_allowed(rel, name)
+                    and (lineno, name.split(".")[0]) not in seen
+                ):
                     seen.add((lineno, name.split(".")[0]))
                     problems.append(f"{rel}:{lineno}: imports {name!r} outside terminus.gateway")
     return problems

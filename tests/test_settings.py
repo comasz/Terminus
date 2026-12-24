@@ -5,6 +5,7 @@ import pytest
 from terminus.settings import (
     DeviceMapping,
     DeviceSettings,
+    NetBoxRule,
     PairRule,
     Settings,
     SettingsError,
@@ -294,5 +295,64 @@ allowed = false
     ],
 )
 def test_environment_tables_reject_bad_shapes(tmp_path: Path, text: str) -> None:
+    with pytest.raises(SettingsError):
+        load_settings(write(tmp_path, text))
+
+
+def test_netbox_is_off_by_default() -> None:
+    netbox = Settings().environments.netbox
+    assert netbox.enabled is False
+    assert netbox.url == ""
+    assert netbox.token_env == "TERMINUS_NETBOX_TOKEN"  # noqa: S105 (a variable name)
+    assert netbox.rules == ()
+    assert (netbox.page_size, netbox.timeout_seconds) == (200, 20.0)
+
+
+def test_netbox_table_loads(tmp_path: Path) -> None:
+    text = """
+[environments.netbox]
+enabled = true
+url = "https://netbox.example.com"
+token_env = "NB_TOKEN"
+ca_file_path = "ca.pem"
+timeout_seconds = 5
+page_size = 50
+max_objects = 1000
+max_response_bytes = 65536
+
+[[environments.netbox.rules]]
+kind = "tag"
+slug = "production"
+environment = "prod"
+
+[[environments.netbox.rules]]
+kind = "tenant"
+slug = "lab"
+environment = "dev"
+"""
+    netbox = load_settings(write(tmp_path, text)).environments.netbox
+    assert netbox.enabled is True
+    assert netbox.url == "https://netbox.example.com"
+    assert (netbox.token_env, netbox.ca_file_path) == ("NB_TOKEN", "ca.pem")
+    assert (netbox.timeout_seconds, netbox.page_size) == (5.0, 50)
+    assert (netbox.max_objects, netbox.max_response_bytes) == (1000, 65536)
+    assert netbox.rules == (
+        NetBoxRule("tag", "production", "prod"),
+        NetBoxRule("tenant", "lab", "dev"),
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[environments.netbox]\nenabled = 1\n",  # not a bool
+        '[environments.netbox]\ntoken = "abc"\n',  # a token is never a setting
+        "[environments.netbox]\npage_size = 1.5\n",
+        '[[environments.netbox.rules]]\nkind = "tag"\nslug = "x"\n',  # no environment
+        '[[environments.netbox.rules]]\nkind = "tag"\nslug = "x"\nenvironment = "dev"\nw = 1\n',
+        "[environments]\nnetbox = 3\n",
+    ],
+)
+def test_netbox_table_rejects_bad_shapes(tmp_path: Path, text: str) -> None:
     with pytest.raises(SettingsError):
         load_settings(write(tmp_path, text))

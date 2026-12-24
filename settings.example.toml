@@ -150,6 +150,31 @@ allowed = true
 # device = "fw-edge-1"
 # environment = "shared"
 
+# NetBox: the second source (the settings map above always wins). Terminus reads prefixes and
+# VLANs with GET requests only, over HTTPS with the certificate verified; there is no setting to
+# turn that off. The API token is never written here: token_env names the environment variable
+# that holds a read-only token. Rules turn a tag or a tenant (by its NetBox slug) into an
+# environment; an object that matches rules for two different environments is not placed.
+# [environments.netbox]
+# enabled = true
+# url = "https://netbox.example.com"
+# token_env = "TERMINUS_NETBOX_TOKEN"
+# ca_file_path = ""          # PEM file; empty uses the operating system's trust store
+# timeout_seconds = 20
+# page_size = 200            # objects per request (NetBox allows at most 1000 by default)
+# max_objects = 100000       # prefixes, and separately VLANs; more than this is an error
+# max_response_bytes = 16777216
+#
+# [[environments.netbox.rules]]
+# kind = "tag"
+# slug = "production"
+# environment = "prod"
+#
+# [[environments.netbox.rules]]
+# kind = "tenant"
+# slug = "lab"
+# environment = "dev"
+
 [retention]
 snapshot_days = 365
 # Temporary snapshot folders older than this were left by a killed run and are removed.

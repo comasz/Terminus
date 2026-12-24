@@ -59,3 +59,65 @@ def test_main_exit_codes(tmp_path: Path) -> None:
     assert check_gateway.main([str(tmp_path)]) == 0
     _write(tmp_path, "src/terminus/api/bad.py", "import paramiko\n")
     assert check_gateway.main([str(tmp_path)]) == 1
+
+
+NETBOX_HTTP = "src/terminus/envmodel/netbox_http.py"
+
+
+def test_the_reviewed_exception_list_is_exactly_the_netbox_transport() -> None:
+    # Adding to this list weakens the safety invariant: it needs a review, so this test must
+    # change with it. Only a standard-library HTTP client may ever be named here.
+    assert {str(path): names for path, names in check_gateway.ALLOWED_OUTSIDE_GATEWAY.items()} == {
+        NETBOX_HTTP: frozenset({"http.client"})
+    }
+    for names in check_gateway.ALLOWED_OUTSIDE_GATEWAY.values():
+        assert names <= check_gateway.BANNED_DOTTED
+    assert (Path(__file__).resolve().parents[1] / NETBOX_HTTP).is_file()
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["import http.client", "from http.client import HTTPSConnection", "from http import client"],
+)
+def test_the_netbox_transport_may_import_http_client(tmp_path: Path, line: str) -> None:
+    _write(tmp_path, NETBOX_HTTP, line + "\n")
+    assert check_gateway.find_violations(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "import urllib.request",
+        "from urllib import request",
+        "import requests",
+        "import httpx",
+        "import urllib3",
+        "import aiohttp",
+        "import paramiko",
+        "import netmiko",
+        "import ncclient",
+        "import importlib\nimportlib.import_module('paramiko')",
+        "__import__('requests')",
+    ],
+)
+def test_the_exception_does_not_cover_anything_else_in_the_same_file(
+    tmp_path: Path, line: str
+) -> None:
+    _write(tmp_path, NETBOX_HTTP, line + "\n")
+    assert check_gateway.find_violations(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "src/terminus/envmodel/netbox.py",
+        "src/terminus/envmodel/other_http.py",
+        "src/terminus/envmodel/sub/netbox_http.py",
+        "src/terminus/collect/netbox_http.py",
+        "tests/netbox_http.py",
+        "scripts/netbox_http.py",
+    ],
+)
+def test_the_exception_covers_no_other_file(tmp_path: Path, rel: str) -> None:
+    _write(tmp_path, rel, "import http.client\n")
+    assert check_gateway.find_violations(tmp_path)
