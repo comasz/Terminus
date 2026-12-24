@@ -248,6 +248,41 @@ class PairRule:
     allowed: bool = True
 
 
+@dataclass(frozen=True)
+class NetBoxRule:
+    """Turns one NetBox tag or tenant into an environment.
+
+    A prefix or VLAN that carries the tag (or belongs to the tenant) is placed in the
+    environment. One that matches rules for two different environments is not placed at all.
+    """
+
+    kind: str  # "tag" or "tenant"
+    slug: str  # the NetBox slug of the tag or tenant
+    environment: str
+
+
+@dataclass(frozen=True)
+class NetBoxSettings:
+    """The NetBox source of the environment model (docs/02-analysis-spec.md).
+
+    Terminus only ever sends GET requests for prefixes and VLANs, over HTTPS with the
+    certificate chain and host name verified; no setting turns that off. The API token is
+    never written here: ``token_env`` names the environment variable that holds it.
+    """
+
+    enabled: bool = False
+    url: str = ""  # the NetBox base address, for example "https://netbox.example.com"
+    token_env: str = "TERMINUS_NETBOX_TOKEN"  # noqa: S105 (the variable's name, not a token)
+    # PEM file holding the CA certificate the operator trusts for NetBox. Empty means the
+    # operating system's trust store. When set, only this file is trusted.
+    ca_file_path: str = ""
+    timeout_seconds: float = 20.0
+    page_size: int = 200  # objects asked for per request (NetBox allows at most 1000 by default)
+    max_objects: int = 100_000  # prefixes, and separately VLANs; more than this is an error
+    max_response_bytes: int = 16_777_216  # one response that grows past this is aborted
+    rules: tuple[NetBoxRule, ...] = ()
+
+
 def _default_pair_rules() -> tuple[PairRule, ...]:
     # Shared services (name service, time, monitoring) talk to everything and are reached
     # from everywhere; every other pair is not allowed unless it is the same environment.
@@ -271,6 +306,8 @@ class EnvironmentSettings:
     # Which environment pairs may talk. A pair no rule names is allowed only inside one
     # environment. The most specific rule wins; at equal specificity "not allowed" wins.
     pairs: tuple[PairRule, ...] = field(default_factory=_default_pair_rules)
+    # The second source: prefixes and VLANs read from NetBox. Off unless enabled.
+    netbox: NetBoxSettings = field(default_factory=NetBoxSettings)
 
 
 @dataclass(frozen=True)
