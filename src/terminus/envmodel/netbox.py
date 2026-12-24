@@ -116,8 +116,10 @@ def check_netbox_url(url: str) -> str | None:
     if parts.query or parts.fragment or "?" in url or "#" in url:
         return "must not contain a query or a fragment"
     try:
-        parts.port  # noqa: B018 (reading it validates the port)
+        port = parts.port
     except ValueError:
+        return "has an invalid port"
+    if port == 0:
         return "has an invalid port"
     host = parts.hostname
     if not host:

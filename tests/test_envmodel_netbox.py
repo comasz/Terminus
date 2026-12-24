@@ -120,6 +120,7 @@ def test_good_urls(url: str) -> None:
         "https://netbox.example.com#top",
         "https://netbox.example.com:99999",
         "https://netbox.example.com:abc",
+        "https://netbox.example.com:0",
         "https://net box.example.com",
         "https://netbox.example.com/a b",
         "https://netbox.example.com/../x",
