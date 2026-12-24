@@ -19,7 +19,13 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
-from terminus.envmodel.prefix_index import Address, Network, PrefixIndex
+from terminus.envmodel.prefix_index import (
+    Address,
+    Network,
+    PrefixIndex,
+    parse_address,
+    parse_network,
+)
 from terminus.settings import EnvironmentSettings, PairRule, Settings
 
 #: The environment of anything no source places. Reserved: it cannot be a mapping target.
@@ -117,7 +123,7 @@ class SettingsMap:
         A text address that cannot be parsed raises ``ValueError``; it is never guessed at.
         An IPv4-mapped IPv6 address is looked up as the IPv4 address it carries.
         """
-        hit = self._subnets.containing_address(_parse_address(address))
+        hit = self._subnets.containing_address(parse_address(address))
         if hit is None:
             return UNRESOLVED
         return Resolution(hit[1], Source.SETTINGS, f"subnet {hit[0]}")
@@ -128,7 +134,7 @@ class SettingsMap:
         A network that is wider than a mapped subnet is not inside it, so it is ``unknown``
         here; ask :meth:`overlapping` to see which environments such a network reaches.
         """
-        hit = self._subnets.containing_network(_parse_network(network))
+        hit = self._subnets.containing_network(parse_network(network))
         if hit is None:
             return UNRESOLVED
         return Resolution(hit[1], Source.SETTINGS, f"subnet {hit[0]}")
@@ -138,7 +144,7 @@ class SettingsMap:
 
         This is how a wide rule such as ``10.0.0.0/8`` is seen to span several environments.
         """
-        return self._subnets.overlapping(_parse_network(network))
+        return self._subnets.overlapping(parse_network(network))
 
     def vlan(self, device: str, vlan: int) -> Resolution:
         """The environment of a VLAN on a device; a mapping for that device beats a global one."""
@@ -188,19 +194,6 @@ class SettingsMap:
         if best is not None:
             return PairDecision(best.allowed, best)
         return PairDecision(source == destination and source != UNKNOWN, None)
-
-
-def _parse_address(address: Address | str) -> Address:
-    ip = ipaddress.ip_address(address)
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        return ip.ipv4_mapped
-    return ip
-
-
-def _parse_network(network: Network | str) -> Network:
-    if isinstance(network, str):
-        return ipaddress.ip_network(network, strict=True)
-    return network
 
 
 def load_settings_map(settings: Settings) -> SettingsMap:

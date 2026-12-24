@@ -17,6 +17,24 @@ type Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 type Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 
+def parse_address(address: Address | str) -> Address:
+    """An address from text. An IPv4-mapped IPv6 address becomes the IPv4 address it carries.
+
+    Text that is not an address raises ``ValueError``; it is never guessed at.
+    """
+    ip = ipaddress.ip_address(address)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    return ip
+
+
+def parse_network(network: Network | str) -> Network:
+    """A network from text; host bits set raise ``ValueError``."""
+    if isinstance(network, str):
+        return ipaddress.ip_network(network, strict=True)
+    return network
+
+
 def network_key(network: Network) -> tuple[int, int, int]:
     """A fixed sort key: IP version, then network address, then prefix length."""
     return (network.version, int(network.network_address), network.prefixlen)

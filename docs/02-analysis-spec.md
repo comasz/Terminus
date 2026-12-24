@@ -29,6 +29,18 @@ The first source is a set of tables under `[environments]` in the settings file 
 
 The tables are validated as a whole at start-up and every problem is reported together: an unknown or reserved environment name, a subnet with host bits or mapped twice, a VLAN out of range, a zone or device mapped twice, a device that is not in the `[[devices]]` inventory, a rule that names an environment that is not declared (so removing `shared` from `names` means rewriting the default pairs too). Messages quote setting values escaped and cut short. Each lookup says which source and which entry placed the environment (for example `subnet 192.0.2.0/24`), so a finding can show its evidence. Nothing here touches a device or the network.
 
+### NetBox
+
+The second source is NetBox, switched on with `[environments.netbox]` (off by default; see `settings.example.toml`). Terminus reads two lists, prefixes and VLANs, and nothing else. A list of rules turns a NetBox **tag** or **tenant** (by its slug) into an environment, for example the tag `production` into `prod`.
+
+- **Rules.** `[[environments.netbox.rules]]` has `kind` (`tag` or `tenant`), `slug` and `environment`. The environment must be declared in `names`; `unknown` is reserved. A prefix or VLAN is placed when its tags or tenant match rules for exactly one environment. Matching none leaves it unplaced; matching rules for two environments also leaves it unplaced, and is reported, because guessing which tag wins would hide a labelling mistake.
+- **Prefixes.** An address or network takes the environment of the most specific NetBox prefix that contains it. A more specific prefix that is *not* placed hides a wider one that is: an untagged `/28` inside a tagged production `/24` is `unknown`, not `prod`, because a mislabelled small segment is what this audit looks for. The same prefix in several VRFs is placed only if all copies agree. A prefix that is not a network (host bits set), a `/0`, or an IPv4-mapped IPv6 prefix is skipped and reported.
+- **VLANs.** NetBox VLANs belong to sites and groups, which Terminus cannot tie to a device, so a VLAN number is placed only when every NetBox VLAN with that number lands in the same environment. Numbers outside 1 to 4094 are skipped and reported. The settings map's per-device VLAN entries are more exact and win.
+- **Malformed data.** An object with a missing or malformed prefix, VLAN number, tag or tenant is skipped and reported; it is never half read. A response that is not a page, a page larger than the page size asked for, more objects than `max_objects`, a list that ends before its count, or a response over `max_response_bytes` stops the whole read with an error: partial NetBox data is worse than none. The settings map still answers without NetBox.
+- **Paging.** Terminus chooses every request itself (`limit` and `offset` on one of two fixed endpoints). It never follows a link the server sends, so a wrong or hostile NetBox cannot steer a request elsewhere.
+- **Evidence.** Each answer says `Source.NETBOX` and which prefix and which tag or tenant rule placed it. The report of a read counts what was read and placed and lists skipped or conflicting objects (at most 100, then a count), with NetBox text escaped and cut short.
+- **Settings checked at start-up.** The address must be `https://` with a plain host (and optional port and path), no user name, password, query or fragment; `token_env` must name an environment variable starting with `TERMINUS_` (so a mistyped address cannot receive an unrelated secret); the limits are bounded; every problem is reported together.
+
 ## The approved-flow register
 
 A version-controlled file kept by the operator. Each entry is an approved flow:
