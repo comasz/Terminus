@@ -19,10 +19,8 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from terminus.envmodel.prefix_index import Address, Network, PrefixIndex
 from terminus.settings import EnvironmentSettings, PairRule, Settings
-
-type Address = ipaddress.IPv4Address | ipaddress.IPv6Address
-type Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 #: The environment of anything no source places. Reserved: it cannot be a mapping target.
 UNKNOWN = "unknown"
@@ -94,12 +92,7 @@ class SettingsMap:
         pairs: tuple[PairRule, ...],
     ) -> None:
         self._names = names
-        self._subnets = tuple(sorted(subnets, key=lambda item: _network_key(item[0])))
-        # Per IP version: prefix length -> network address as a number -> (network, environment).
-        self._by_length: dict[int, dict[int, dict[int, tuple[Network, str]]]] = {4: {}, 6: {}}
-        for network, environment in self._subnets:
-            level = self._by_length[network.version].setdefault(network.prefixlen, {})
-            level[int(network.network_address)] = (network, environment)
+        self._subnets = PrefixIndex(subnets)
         # (lower-cased device or "", VLAN) -> (environment, device as written)
         self._vlans = vlans
         # (lower-cased device or "", lower-cased zone) -> (environment, zone as written)
@@ -116,7 +109,7 @@ class SettingsMap:
     @property
     def subnets(self) -> tuple[tuple[Network, str], ...]:
         """Every mapped subnet with its environment, in a fixed order."""
-        return self._subnets
+        return self._subnets.items
 
     def address(self, address: Address | str) -> Resolution:
         """The environment of one address: the most specific mapped subnet containing it.
@@ -124,16 +117,10 @@ class SettingsMap:
         A text address that cannot be parsed raises ``ValueError``; it is never guessed at.
         An IPv4-mapped IPv6 address is looked up as the IPv4 address it carries.
         """
-        ip = _parse_address(address)
-        bits = ip.max_prefixlen
-        number = int(ip)
-        levels = self._by_length[ip.version]
-        for length in sorted(levels, reverse=True):
-            shift = bits - length
-            hit = levels[length].get((number >> shift) << shift)
-            if hit is not None:
-                return Resolution(hit[1], Source.SETTINGS, f"subnet {hit[0]}")
-        return UNRESOLVED
+        hit = self._subnets.containing_address(_parse_address(address))
+        if hit is None:
+            return UNRESOLVED
+        return Resolution(hit[1], Source.SETTINGS, f"subnet {hit[0]}")
 
     def network(self, network: Network | str) -> Resolution:
         """The environment of a network: the most specific mapped subnet that contains it.
@@ -141,30 +128,17 @@ class SettingsMap:
         A network that is wider than a mapped subnet is not inside it, so it is ``unknown``
         here; ask :meth:`overlapping` to see which environments such a network reaches.
         """
-        net = _parse_network(network)
-        bits = net.max_prefixlen
-        number = int(net.network_address)
-        levels = self._by_length[net.version]
-        for length in sorted(levels, reverse=True):
-            if length > net.prefixlen:
-                continue
-            shift = bits - length
-            hit = levels[length].get((number >> shift) << shift)
-            if hit is not None:
-                return Resolution(hit[1], Source.SETTINGS, f"subnet {hit[0]}")
-        return UNRESOLVED
+        hit = self._subnets.containing_network(_parse_network(network))
+        if hit is None:
+            return UNRESOLVED
+        return Resolution(hit[1], Source.SETTINGS, f"subnet {hit[0]}")
 
     def overlapping(self, network: Network | str) -> tuple[tuple[Network, str], ...]:
         """Every mapped subnet that contains, equals or lies inside ``network``.
 
         This is how a wide rule such as ``10.0.0.0/8`` is seen to span several environments.
         """
-        net = _parse_network(network)
-        return tuple(
-            (mapped, environment)
-            for mapped, environment in self._subnets
-            if mapped.version == net.version and mapped.overlaps(net)
-        )
+        return self._subnets.overlapping(_parse_network(network))
 
     def vlan(self, device: str, vlan: int) -> Resolution:
         """The environment of a VLAN on a device; a mapping for that device beats a global one."""
@@ -214,10 +188,6 @@ class SettingsMap:
         if best is not None:
             return PairDecision(best.allowed, best)
         return PairDecision(source == destination and source != UNKNOWN, None)
-
-
-def _network_key(network: Network) -> tuple[int, int, int]:
-    return (network.version, int(network.network_address), network.prefixlen)
 
 
 def _parse_address(address: Address | str) -> Address:
