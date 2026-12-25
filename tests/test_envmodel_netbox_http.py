@@ -76,7 +76,7 @@ def test_make_page_fetcher_reads_the_token_now_and_sends_nothing() -> None:
     made = make_page_fetcher(config(), {"TERMINUS_NETBOX_TOKEN": TOKEN})
     assert isinstance(made, HttpsPageFetcher)
     assert TOKEN not in repr(made)
-    assert "netbox.example.com" in repr(made)
+    assert repr(made) == "HttpsPageFetcher(host='netbox.example.com', port=443)"
     with pytest.raises(NetBoxError, match="holds no"):
         make_page_fetcher(config(), {})
 
