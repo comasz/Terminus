@@ -229,6 +229,19 @@ class ZoneMapping:
 
 
 @dataclass(frozen=True)
+class ZonePatterns:
+    """Words in a firewall zone's name that place the zone in one environment.
+
+    A zone name is read as words (``PROD-DMZ`` is ``prod`` and ``dmz``; ``dev2`` is ``dev`` and
+    ``2``); a pattern matches when its words appear in the zone's words, in order and next to
+    each other, with case ignored. Zone-name inference is the third and weakest source.
+    """
+
+    environment: str
+    patterns: tuple[str, ...]  # for example ("PROD", "PRD", "pre-prod")
+
+
+@dataclass(frozen=True)
 class DeviceMapping:
     """A whole device assigned to an environment."""
 
@@ -303,6 +316,9 @@ class EnvironmentSettings:
     vlans: tuple[VlanMapping, ...] = ()
     zones: tuple[ZoneMapping, ...] = ()
     devices: tuple[DeviceMapping, ...] = ()
+    # The third source: patterns that place a zone by its name. None by default, so no zone
+    # is placed by its name until the operator says which words mean which environment.
+    zone_patterns: tuple[ZonePatterns, ...] = ()
     # Which environment pairs may talk. A pair no rule names is allowed only inside one
     # environment. The most specific rule wins; at equal specificity "not allowed" wins.
     pairs: tuple[PairRule, ...] = field(default_factory=_default_pair_rules)

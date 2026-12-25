@@ -175,6 +175,18 @@ allowed = true
 # slug = "lab"
 # environment = "dev"
 
+# Zone names: the third and weakest source. Words in a zone's name that mean an environment.
+# A name is read as words ("PROD-DMZ" is prod and dmz; "dev2" is dev and 2); a pattern matches
+# when its words appear in the name in order, next to each other, case ignored. A name that
+# matches patterns of two environments is not placed. None are set by default.
+# [[environments.zone_patterns]]
+# environment = "prod"
+# patterns = ["PROD", "PRD"]
+#
+# [[environments.zone_patterns]]
+# environment = "staging"
+# patterns = ["STAGING", "UAT", "pre-prod"]
+
 [retention]
 snapshot_days = 365
 # Temporary snapshot folders older than this were left by a killed run and are removed.

@@ -12,6 +12,7 @@ from terminus.settings import (
     SubnetMapping,
     VlanMapping,
     ZoneMapping,
+    ZonePatterns,
     load_settings,
 )
 
@@ -242,6 +243,7 @@ def test_environment_defaults() -> None:
     env = Settings().environments
     assert env.names == ("prod", "staging", "dev", "shared", "external")
     assert (env.subnets, env.vlans, env.zones, env.devices) == ((), (), (), ())
+    assert env.zone_patterns == ()
     assert [(p.source, p.destination, p.allowed) for p in env.pairs] == [
         ("shared", "*", True),
         ("*", "shared", True),
@@ -270,6 +272,10 @@ environment = "dev"
 device = "fw-1"
 environment = "prod"
 
+[[environments.zone_patterns]]
+environment = "dev"
+patterns = ["DEV", "lab"]
+
 [[environments.pairs]]
 source = "dev"
 destination = "prod"
@@ -281,6 +287,7 @@ allowed = false
     assert env.vlans == (VlanMapping(120, "dev", "rtr-1"),)
     assert env.zones == (ZoneMapping("DMZ", "dev"),)
     assert env.devices == (DeviceMapping("fw-1", "prod"),)
+    assert env.zone_patterns == (ZonePatterns("dev", ("DEV", "lab")),)
     assert env.pairs == (PairRule("dev", "prod", False),)
 
 
@@ -292,6 +299,9 @@ allowed = false
         '[[environments.zones]]\nzone = "x"\nenvironment = "dev"\ncolour = "red"\n',  # unknown key
         '[[environments.pairs]]\nsource = "dev"\ndestination = "prod"\nallowed = 1\n',  # not bool
         "[environments]\nsubnets = []\nzones = 3\n",
+        '[[environments.zone_patterns]]\nenvironment = "dev"\n',  # no patterns
+        '[[environments.zone_patterns]]\nenvironment = "dev"\npatterns = "DEV"\n',  # not a list
+        '[[environments.zone_patterns]]\nenvironment = "dev"\npatterns = [1]\n',  # not text
     ],
 )
 def test_environment_tables_reject_bad_shapes(tmp_path: Path, text: str) -> None:
