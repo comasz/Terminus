@@ -42,6 +42,34 @@ The second source is NetBox, switched on with `[environments.netbox]` (off by de
 - **Evidence.** Each answer says `Source.NETBOX` and which prefix and which tag or tenant rule placed it. The report of a read counts what was read and placed and lists skipped or conflicting objects (at most 100, then a count), with NetBox text escaped and cut short.
 - **Settings checked at start-up.** The address must be `https://` with a plain host (and optional port and path), no user name, password, query or fragment; `token_env` must name an environment variable starting with `TERMINUS_` (so a mistyped address cannot receive an unrelated secret); the limits are bounded; every problem is reported together.
 
+### Zone names
+
+The third and weakest source reads the words in a firewall zone's name. `[[environments.zone_patterns]]` has an `environment` and a list of `patterns`; none are set by default, so no zone is placed by its name until the operator says which words mean which environment (see `settings.example.toml`).
+
+- **Words.** A name is cut into words: runs of ASCII letters, and runs of digits. Anything else separates words, including `-`, `_`, spaces and every non-ASCII character. `PROD-DMZ` is `prod dmz`, `dev2` is `dev 2`, and `preproduction` is one word, so it matches neither `pre` nor `prod`. Case is ignored.
+- **Patterns.** A pattern is read the same way (up to 4 words, 64 printable ASCII characters) and matches when its words appear in the name's words, in order and next to each other. `pre-prod`, `pre prod` and `PRE_PROD` are the same pattern.
+- **Most specific wins.** A match that lies inside a longer match is set aside: with `prod` for production and `pre-prod` for staging, the zone `PRE-PROD` is staging.
+- **Conflicts are not guessed.** If the matches that are left point to two environments (`PROD-DEV`), the zone is not placed and the conflict is reported. The same words listed for two environments, an environment listed in two tables, an unknown or undeclared environment and malformed patterns are start-up errors, reported together with every other problem.
+- **Limits.** A name longer than 256 characters is not read. Matching work is bounded by that length and the number of patterns.
+- **Evidence.** The answer says `Source.ZONE_NAME` and the pattern as the operator wrote it.
+
+### The combined model
+
+`terminus.envmodel.model` puts the three sources together and answers with one `Resolution` per question, which names the source and the entry that placed it:
+
+| Question | Order |
+| --- | --- |
+| address, network | settings map, then NetBox |
+| VLAN on a device | settings map (the device's own entry, then a global one), then NetBox |
+| zone on a device | settings map, then the zone's name |
+| device | settings map only |
+
+- **The settings map always wins**, even where NetBox is more specific: a mapped `10.0.0.0/8` places a NetBox `10.1.2.0/24` too. A wide rule's reach is shown by `overlapping`, which lists every placed network that overlaps it with the source of each; a NetBox prefix inside a mapped subnet is left out because the map overrides it there.
+- **A device assignment is not applied to the zones on it.** One firewall carries zones of several environments, so only a zone's own mapping or its name may place a zone.
+- **NetBox is read once**, when the model is built, never per question. If NetBox is enabled but cannot be read (no token, a refused connection, a malformed or oversize answer), the model is built without it and `notes` says why, so the run goes on with the settings map and zone names and the report shows that NetBox was missing. It never falls back to guessing. A bug in a fetcher (anything that is not a NetBox error) is not hidden.
+- **Wrong settings stop start-up.** Problems in the settings map, the NetBox settings and the zone patterns are reported together, and NetBox is not contacted until all of them are fixed.
+- **Gaps are listed.** `unplaced_networks`, `unplaced_vlans` and `unplaced_zones` take what the analysis found (each once, in a fixed order, names compared without regard to case) and return what no source places, for the "segment in no environment" finding. `zone_conflicts` lists the environments a zone's name pointed to when it was left unplaced because of a clash. `pair` is the settings map's decision for two environments.
+
 ## The approved-flow register
 
 A version-controlled file kept by the operator. Each entry is an approved flow:
