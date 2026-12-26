@@ -38,6 +38,7 @@ frontend/out/
 
 # Local operator files
 settings.local.toml
+register.local.toml
 register.local.yaml
 
 # OS and editor
