@@ -566,3 +566,10 @@ def test_exactly_the_problem_limit_is_listed_in_full() -> None:
     found = problems_of(text)
     assert len(found) == MAX_PROBLEMS
     assert not found[-1].startswith("...")
+
+
+def test_the_example_in_the_analysis_spec_is_a_valid_register() -> None:
+    spec = (Path(__file__).parent.parent / "docs" / "02-analysis-spec.md").read_text("utf-8")
+    block = spec.split("### The register file", 1)[1].split("```toml\n", 1)[1].split("```", 1)[0]
+    (entry,) = parse(block).entries
+    assert entry.id == "reports-to-db"
