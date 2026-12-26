@@ -348,7 +348,7 @@ class Settings:
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
     environments: EnvironmentSettings = field(default_factory=EnvironmentSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
-    register_path: str = "register.local.yaml"  # location of the approved-flow register
+    register_path: str = "register.local.toml"  # the approved-flow register, a TOML file
 
 
 def _build[T](cls: type[T], data: dict[str, Any], where: str) -> T:

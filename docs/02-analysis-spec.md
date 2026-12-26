@@ -81,6 +81,32 @@ A version-controlled file kept by the operator. Each entry is an approved flow:
 
 Expired entries count as unapproved. Only people edit the register; Terminus reads it and reports against it.
 
+### The register file
+
+The register is a TOML file at `register_path` (default `register.local.toml`, git-ignored; keep the real one in your own reviewed repository). TOML is read by the standard library, so it needs no extra dependency and has none of YAML's implicit typing. A file starts with `version = 1` and holds one `[[entries]]` table per approved flow:
+
+```toml
+version = 1
+
+[[entries]]
+id = "reports-to-db"                  # unique, stable: lower-case letters, digits, . _ -
+source = { environment = "dev" }
+destination = { network = "192.0.2.0/24" }
+services = [{ protocol = "tcp", ports = [5432, "8000-8010"] }]
+owner = "Example Team"
+reason = "Reporting reads the database."
+reference = "TICKET-1"                # optional
+approved = 2026-01-15                 # a TOML date, not a string
+expires = 2027-01-15
+```
+
+- **Direction.** An entry approves traffic from `source` to `destination` only; the reply direction is not a second approval.
+- **Endpoints.** A table with exactly one of `network` (an address, or a network with no host bits; never `/0`; IPv4-mapped IPv6 is written as IPv4), `environment` (a declared name, never `unknown`) or `zone` (an exact name, optionally with `device`, which must be in the `[[devices]]` inventory).
+- **Services.** At least one of `protocol` = `tcp`, `udp`, `icmp` or `icmpv6`. TCP and UDP need `ports`: numbers 1 to 65535 and ranges written as `"8000-8010"`. ICMP has no ports. There is no "any": a register approves named services. Port lists are sorted and overlapping or touching ranges joined, so equal port sets compare equal.
+- **Dates.** `approved` and `expires` are TOML dates, and `expires` must be after `approved`. An entry holds up to and including its expiry date.
+- **Text.** `owner` (up to 100 characters), `reason` (500) and `reference` (200) are plain text without control characters or line breaks.
+- **Strict.** A misspelt key, a duplicate id, an undeclared environment or an unknown device is a problem, never silently ignored. All problems of a file are reported together, quoted values are escaped and cut short, and no entry is half read. A missing, unreadable, non-UTF-8, non-regular or oversized (over 1 MiB) file, or one with more than 5000 entries, is an error, never an empty register, because "nothing is approved" would hide the mistake behind a flood of findings.
+
 ## Configuration analysis with Batfish
 
 [Batfish](https://github.com/batfish/batfish) runs as a separate service. Terminus loads each redacted snapshot into it through its Python client and asks it to:

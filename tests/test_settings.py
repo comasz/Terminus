@@ -366,3 +366,7 @@ environment = "dev"
 def test_netbox_table_rejects_bad_shapes(tmp_path: Path, text: str) -> None:
     with pytest.raises(SettingsError):
         load_settings(write(tmp_path, text))
+
+
+def test_the_register_is_a_toml_file_by_default() -> None:
+    assert Settings().register_path == "register.local.toml"

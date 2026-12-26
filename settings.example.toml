@@ -1,7 +1,7 @@
 # Example Terminus settings. Copy to settings.local.toml (git-ignored) and edit.
 # Every value shown is the default. Credentials never belong here.
 
-register_path = "register.local.yaml"
+register_path = "register.local.toml"
 
 [collection]
 # When scheduled pulls run: five-field cron expression (minute hour day-of-month month
