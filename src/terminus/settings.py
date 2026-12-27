@@ -338,6 +338,23 @@ class RetentionSettings:
 
 
 @dataclass(frozen=True)
+class RegisterSettings:
+    """When a register entry needs a second look (see docs/02-analysis-spec.md).
+
+    None of these turns an entry off: an entry that is too long-lived or too wide still holds
+    until its expiry date, and is reported so that the owner can review it.
+    """
+
+    warn_days: int = 30  # an entry with this many days or fewer left is "expiring soon"
+    max_lifetime_days: int = 366  # approved to expires, in days; a longer entry is reported
+    # A network endpoint with a prefix shorter than this is reported as wide.
+    wide_ipv4_prefix_length: int = 16
+    wide_ipv6_prefix_length: int = 48
+    # A single service that covers more ports than this is reported as wide.
+    wide_port_count: int = 1000
+
+
+@dataclass(frozen=True)
 class Settings:
     """Top-level settings."""
 
@@ -349,6 +366,7 @@ class Settings:
     environments: EnvironmentSettings = field(default_factory=EnvironmentSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
     register_path: str = "register.local.toml"  # the approved-flow register, a TOML file
+    register: RegisterSettings = field(default_factory=RegisterSettings)
 
 
 def _build[T](cls: type[T], data: dict[str, Any], where: str) -> T:

@@ -107,6 +107,27 @@ expires = 2027-01-15
 - **Text.** `owner` (up to 100 characters), `reason` (500) and `reference` (200) are plain text without control characters or line breaks.
 - **Strict.** A misspelt key, a duplicate id, an undeclared environment or an unknown device is a problem, never silently ignored. All problems of a file are reported together, quoted values are escaped and cut short, and no entry is half read. A missing, unreadable, non-UTF-8, non-regular or oversized (over 1 MiB) file, or one with more than 5000 entries, is an error, never an empty register, because "nothing is approved" would hide the mistake behind a flood of findings.
 
+### Review of entries
+
+`review_register(register, day, rules)` looks at every entry as of one day. The caller passes the day (take it from a UTC clock); nothing here reads one, so a report can be reproduced for any date. Rules come from `load_review_rules(settings)`, which checks the `[register]` settings and reports every bad value together.
+
+| State | When | What it means |
+| --- | --- | --- |
+| `not_yet_approved` | `day` is before `approved` | Approves nothing yet. `starts_in_days` says how long. |
+| `active` | from `approved` through `expires`, more than `warn_days` before the end | Approves its flows. |
+| `expiring_soon` | `warn_days` or fewer days left, counting the expiry day itself (`days_left` is 0 on that day) | Still approves its flows; the owner should renew or let it lapse. |
+| `expired` | after `expires` | Approves nothing: the flow counts as unapproved. `days_expired` is 1 the day after. |
+
+Entries that hold are `holding`; later matching and findings use only those.
+
+Separately from the state, an entry can carry **concerns**, each a sentence ready for a report. They never switch an entry off; the entry still holds until its expiry date, and the owner decides:
+
+- `lifetime_too_long`: `expires` is more than `max_lifetime_days` after `approved`.
+- `wide_network`: a network endpoint with a prefix shorter than `wide_ipv4_prefix_length` or `wide_ipv6_prefix_length`. Environment and zone endpoints are wide by design and are not flagged.
+- `wide_ports`: one service covers more than `wide_port_count` ports.
+
+Concerns are listed for expired and future entries as well, so that a renewal can be judged on the same terms. The settings are in `[register]` of the settings file (defaults: 30 warning days, 366 lifetime days, /16 and /48, 1000 ports).
+
 ## Configuration analysis with Batfish
 
 [Batfish](https://github.com/batfish/batfish) runs as a separate service. Terminus loads each redacted snapshot into it through its Python client and asks it to:

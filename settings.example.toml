@@ -187,6 +187,19 @@ allowed = true
 # environment = "staging"
 # patterns = ["STAGING", "UAT", "pre-prod"]
 
+# When a register entry is reported for review. None of these switches an entry off: an
+# entry still holds until its expiry date.
+[register]
+# An entry with this many days or fewer left (counting the expiry day) is "expiring soon".
+warn_days = 30
+# An entry whose expiry is further than this many days after its approval is reported.
+max_lifetime_days = 366
+# A network endpoint with a prefix shorter than this is reported as wide.
+wide_ipv4_prefix_length = 16
+wide_ipv6_prefix_length = 48
+# A single service covering more ports than this is reported as wide.
+wide_port_count = 1000
+
 [retention]
 snapshot_days = 365
 # Temporary snapshot folders older than this were left by a killed run and are removed.

@@ -217,6 +217,23 @@ def test_retention_staging_age_defaults_and_loads(tmp_path: Path) -> None:
     assert s.retention.snapshot_days == 365
 
 
+def test_register_review_defaults_and_loads(tmp_path: Path) -> None:
+    defaults = Settings().register
+    assert (defaults.warn_days, defaults.max_lifetime_days) == (30, 366)
+    assert (defaults.wide_ipv4_prefix_length, defaults.wide_ipv6_prefix_length) == (16, 48)
+    assert defaults.wide_port_count == 1000
+    s = load_settings(write(tmp_path, "[register]\nwarn_days = 7\nwide_port_count = 10\n"))
+    assert (s.register.warn_days, s.register.wide_port_count) == (7, 10)
+    assert s.register.max_lifetime_days == 366
+    assert s.register_path == "register.local.toml"
+
+
+def test_register_table_refuses_unknown_and_mistyped_keys(tmp_path: Path) -> None:
+    for text in ("[register]\nwarn_dayz = 7\n", '[register]\nwarn_days = "7"\n'):
+        with pytest.raises(SettingsError):
+            load_settings(write(tmp_path, text))
+
+
 def test_config_commands_default_per_platform() -> None:
     commands = Settings().collection.config_commands
     assert commands == {
