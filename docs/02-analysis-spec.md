@@ -128,6 +128,19 @@ Separately from the state, an entry can carry **concerns**, each a sentence read
 
 Concerns are listed for expired and future entries as well, so that a renewal can be judged on the same terms. The settings are in `[register]` of the settings file (defaults: 30 warning days, 366 lifetime days, /16 and /48, 1000 ports).
 
+### Matching flows to entries
+
+`RegisterMatcher(review, model)` answers one question: which entries cover this flow? The question is a `FlowQuery`: a source and a destination (each a `Party`: a host or a network, a zone, a device, any of them optional) and one service. An observed flow is a query with two hosts and one port; a path a rule permits is a query with networks and port ranges, or with only a zone when the rule says "any" for the address. Matching reads no clock and no file, and touches no device or network.
+
+- **The whole query must be covered.** A network is covered only when it equals or lies inside the entry's network, and every port range of the query must lie inside the ports the entry approves for that protocol (ranges of several services of one protocol add up; `icmp` is not `icmpv6`). The pieces of one query are never added up across several entries: two entries for two halves of a /24 do not approve the /24. Not covered is the safe answer, so every doubt resolves to it.
+- **Direction matters.** An entry approves source to destination only.
+- **Zones.** A zone endpoint matches a party with that zone name, compared without regard to case. With a device in the endpoint, the party must name that device too; a party that does not say which device it is on is not covered.
+- **Environments.** An environment endpoint matches only when the environment model is certain that the party is in that environment: the whole network is inside a placed network and no part of it is placed elsewhere or is a NetBox prefix left unplaced (`EnvironmentModel.sole_environment`). A network that is only the sum of smaller networks of one environment is not certain either. If the party also names a device and a zone, the model's answer for the zone is used too; an address and a zone that point to different environments place the party nowhere. A zone placed by the model can stand in for an address no source places, but never for a network that is partly placed or spans environments.
+- **IPv4-mapped IPv6** networks are read as the IPv4 networks they carry.
+- **Only entries that hold approve.** The result lists the covering entries that hold (`holding`, in file order), and, apart from those, the ones that have `expired` and the ones `not_yet_approved`, so a finding can say "this was approved until 2026-03-01" instead of "no entry". A flow is `approved` when at least one entry that holds covers it. Concerns do not stop an entry from covering a flow.
+
+A query with a TCP or UDP service and no ports, ports on an ICMP service, or a port outside 1-65535 is refused with `ValueError`, as is a network that is not valid text.
+
 ## Configuration analysis with Batfish
 
 [Batfish](https://github.com/batfish/batfish) runs as a separate service. Terminus loads each redacted snapshot into it through its Python client and asks it to:
