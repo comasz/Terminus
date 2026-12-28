@@ -114,6 +114,37 @@ class EnvironmentModel:
                     found.append(Overlap(prefix, env, Source.NETBOX))
         return tuple(sorted(found, key=lambda item: network_key(item.network)))
 
+    def sole_environment(self, network: Network | str) -> str | None:
+        """The one environment every address of ``network`` is in, or ``None`` if not certain.
+
+        ``None`` means the network is not inside a placed network, or a part of it is placed
+        in another environment, or a part of it is a NetBox prefix that is not placed (its
+        addresses are unknown). A network that is only the sum of smaller mapped networks of one
+        environment is also ``None``: the answer errs towards "not certain", never towards a
+        single environment the sources do not support.
+        """
+        wanted = parse_network(network)
+        environment = self.network(wanted).environment
+        if environment == UNKNOWN:
+            return None
+        mapped = self._map.overlapping(wanted)
+        if any(
+            env != environment
+            for prefix, env in mapped
+            if prefix.version == wanted.version and prefix.subnet_of(wanted)  # type: ignore[arg-type]
+        ):
+            return None
+        if self._netbox is not None:
+            for prefix, env in self._netbox.inside(wanted):
+                if any(
+                    prefix.version == own.version and prefix.subnet_of(own)  # type: ignore[arg-type]
+                    for own, _ in mapped
+                ):
+                    continue  # the settings map answers for these addresses
+                if env != environment:
+                    return None
+        return environment
+
     def vlan(self, device: str, vlan: int) -> Resolution:
         """The environment of a VLAN on a device: the settings map, then NetBox."""
         answer = self._map.vlan(device, vlan)

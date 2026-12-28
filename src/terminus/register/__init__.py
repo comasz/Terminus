@@ -1,5 +1,6 @@
 """The reviewed register of approved flows."""
 
+from terminus.register.match import FlowMatch, FlowQuery, Party, RegisterMatcher, service_covers
 from terminus.register.model import (
     Endpoint,
     Entry,
@@ -32,11 +33,15 @@ __all__ = [
     "Entry",
     "EntryReview",
     "EntryState",
+    "FlowMatch",
+    "FlowQuery",
     "NetworkEndpoint",
+    "Party",
     "PortRange",
     "Protocol",
     "Register",
     "RegisterError",
+    "RegisterMatcher",
     "RegisterReview",
     "ReviewRules",
     "Service",
@@ -46,4 +51,5 @@ __all__ = [
     "parse_register",
     "review_entry",
     "review_register",
+    "service_covers",
 ]

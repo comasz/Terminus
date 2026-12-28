@@ -338,6 +338,102 @@ def test_overlapping_without_netbox_is_the_settings_map() -> None:
     assert built.overlapping("198.51.100.0/24") == ()
 
 
+# --- sole environment ---
+
+
+def test_sole_environment_of_a_network_inside_one_settings_subnet() -> None:
+    built = model(netbox=False, subnets=subnets(("10.1.0.0/16", "prod")))
+    assert built.sole_environment("10.1.2.0/24") == "prod"
+    assert built.sole_environment("10.1.0.0/16") == "prod"
+    assert built.sole_environment(ipaddress.ip_network("10.1.2.3/32")) == "prod"
+
+
+def test_sole_environment_is_none_when_nothing_places_the_network() -> None:
+    built = model(netbox=False, subnets=subnets(("10.1.0.0/16", "prod")))
+    assert built.sole_environment("192.0.2.0/24") is None
+    assert built.sole_environment("10.0.0.0/8") is None  # wider than the mapped subnet
+
+
+def test_sole_environment_is_none_when_a_part_belongs_to_another_environment() -> None:
+    built = model(
+        netbox=False,
+        subnets=subnets(("10.1.0.0/16", "prod"), ("10.1.9.0/24", "dev"), ("10.1.8.0/24", "prod")),
+    )
+    assert built.sole_environment("10.1.0.0/16") is None
+    assert built.sole_environment("10.1.8.0/24") == "prod"
+    assert built.sole_environment("10.1.9.0/25") == "dev"
+    assert built.sole_environment("10.1.0.0/21") == "prod"
+
+
+def test_sole_environment_ignores_a_part_in_the_same_environment() -> None:
+    built = model(netbox=False, subnets=subnets(("10.1.0.0/16", "prod"), ("10.1.9.0/24", "prod")))
+    assert built.sole_environment("10.1.0.0/16") == "prod"
+
+
+def test_sole_environment_of_a_netbox_prefix() -> None:
+    built = model(FakeNetBox([prefix("10.2.0.0/16", "production")]))
+    assert built.sole_environment("10.2.1.0/24") == "prod"
+    assert built.sole_environment("10.2.0.0/16") == "prod"
+
+
+def test_unplaced_netbox_prefix_inside_the_network_makes_it_uncertain() -> None:
+    built = model(FakeNetBox([prefix("10.2.0.0/16", "production"), prefix("10.2.5.0/28")]))
+    assert built.sole_environment("10.2.0.0/16") is None
+    assert built.sole_environment("10.2.5.0/24") is None
+    assert built.sole_environment("10.2.6.0/24") == "prod"
+    assert built.sole_environment("10.2.5.0/28") is None  # hides the wider placed prefix
+
+
+def test_netbox_part_in_another_environment_makes_it_uncertain() -> None:
+    built = model(FakeNetBox([prefix("10.2.0.0/16", "production"), prefix("10.2.5.0/24", "lab")]))
+    assert built.sole_environment("10.2.0.0/16") is None
+    assert built.sole_environment("10.2.5.0/24") == "dev"
+
+
+def test_settings_answer_over_netbox_parts_inside_a_settings_subnet() -> None:
+    fake = FakeNetBox([prefix("10.3.7.0/24"), prefix("10.3.8.0/24", "lab")])
+    built = model(fake, subnets=subnets(("10.3.0.0/16", "prod")))
+    assert built.sole_environment("10.3.0.0/16") == "prod"
+
+
+def test_settings_part_inside_a_netbox_prefix_makes_it_uncertain() -> None:
+    built = model(
+        FakeNetBox([prefix("10.4.0.0/16", "production")]),
+        subnets=subnets(("10.4.1.0/24", "dev")),
+    )
+    assert built.sole_environment("10.4.0.0/16") is None
+    assert built.sole_environment("10.4.1.0/24") == "dev"
+    assert built.sole_environment("10.4.2.0/24") == "prod"
+
+
+def test_sole_environment_never_claims_more_than_an_address_by_address_reading() -> None:
+    rng = random.Random(99)
+    base = ipaddress.ip_network("10.0.0.0/22")
+    pool = list(base.subnets(new_prefix=24)) + list(base.subnets(new_prefix=26)) + [base]
+    names = ("prod", "dev", "shared")
+    tags = {"prod": "production", "dev": "lab"}
+    certain = 0
+    for _ in range(40):
+        listed = [
+            prefix(str(net), *([tags[pick]] if (pick := rng.choice(["prod", "dev", ""])) else []))
+            for net in rng.sample(pool, rng.randint(0, 5))
+        ]
+        mapped = tuple(
+            SubnetMapping(str(net), rng.choice(names))
+            for net in rng.sample(pool, rng.randint(0, 4))
+        )
+        built = model(FakeNetBox(listed), subnets=mapped)
+        for _ in range(30):
+            net = ipaddress.ip_network((int(base.network_address) + rng.randrange(1024), 32))
+            net = net.supernet(new_prefix=rng.randint(22, 32))
+            answer = built.sole_environment(net)
+            placed = {built.address(host).environment for host in net}
+            if answer is not None:
+                certain += 1
+                assert placed == {answer}, (net, listed, mapped)
+    assert certain > 100  # the comparison is not vacuous
+
+
 # --- gaps ---
 
 
