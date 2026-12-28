@@ -15,7 +15,17 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from terminus.register.model import PortRange, Service
+from terminus.envmodel.model import EnvironmentModel
+from terminus.envmodel.settings_map import UNKNOWN
+from terminus.register.model import (
+    Endpoint,
+    EnvironmentEndpoint,
+    NetworkEndpoint,
+    PortRange,
+    Service,
+    ZoneEndpoint,
+)
+from terminus.register.review import EntryReview, EntryState, RegisterReview
 
 type _Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -123,9 +133,121 @@ def _covered(sorted_ranges: list[PortRange], need: PortRange) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class FlowMatch:
+    """The entries that cover one query, by their state on the review's day, in file order.
+
+    Only an entry that holds approves the flow. The other two lists are for findings that need
+    to say *why* a flow is unapproved: an entry covered it once (``expired``) or will start to
+    (``not_yet_approved``).
+    """
+
+    query: FlowQuery
+    holding: tuple[EntryReview, ...]
+    expired: tuple[EntryReview, ...]
+    not_yet_approved: tuple[EntryReview, ...]
+
+    @property
+    def approved(self) -> bool:
+        """Whether at least one entry that holds covers the whole query."""
+        return bool(self.holding)
+
+
+class RegisterMatcher:
+    """Finds the register entries that cover a flow, on the day the review was made for.
+
+    Environment endpoints are answered by the environment model. A party is placed in an
+    environment only when the model is sure: a network that spans environments, or whose
+    address and zone point to different ones, is placed nowhere and so matches no environment
+    endpoint (it can still match a network or a zone endpoint).
+    """
+
+    def __init__(self, review: RegisterReview, model: EnvironmentModel) -> None:
+        self._review = review
+        self._model = model
+
+    @property
+    def review(self) -> RegisterReview:
+        return self._review
+
+    def match(self, query: FlowQuery) -> FlowMatch:
+        """Every entry, whatever its state, that covers the whole of ``query``."""
+        source = _Placed(query.source, self._environment(query.source))
+        destination = _Placed(query.destination, self._environment(query.destination))
+        holding: list[EntryReview] = []
+        expired: list[EntryReview] = []
+        waiting: list[EntryReview] = []
+        for reviewed in self._review.entries:
+            entry = reviewed.entry
+            if not (
+                service_covers(entry.services, query.service)
+                and _endpoint_covers(entry.source, source)
+                and _endpoint_covers(entry.destination, destination)
+            ):
+                continue
+            if reviewed.holds:
+                holding.append(reviewed)
+            elif reviewed.state is EntryState.EXPIRED:
+                expired.append(reviewed)
+            else:
+                waiting.append(reviewed)
+        return FlowMatch(query, tuple(holding), tuple(expired), tuple(waiting))
+
+    def is_approved(self, query: FlowQuery) -> bool:
+        """Shorthand for ``match(query).approved``."""
+        return self.match(query).approved
+
+    def _environment(self, party: Party) -> str | None:
+        """The one environment the whole party is in, or ``None`` if that is not certain."""
+        found: set[str] = set()
+        if party.network is not None:
+            placed = self._model.sole_environment(party.network)
+            if placed is not None:
+                found.add(placed)
+            elif self._model.network(party.network).environment != UNKNOWN or (
+                self._model.overlapping(party.network)
+            ):
+                # Not certain, yet some source has a say about it (it is partly placed, or
+                # spans environments): a zone must not paper over that.
+                return None
+        if party.zone is not None and party.device is not None:
+            placed_zone = self._model.zone(party.device, party.zone).environment
+            if placed_zone != UNKNOWN:
+                found.add(placed_zone)
+        return found.pop() if len(found) == 1 else None
+
+
+@dataclass(frozen=True)
+class _Placed:
+    party: Party
+    environment: str | None
+
+
+def _endpoint_covers(endpoint: Endpoint, placed: _Placed) -> bool:
+    party = placed.party
+    match endpoint:
+        case NetworkEndpoint(network=approved):
+            return (
+                party.network is not None
+                and party.network.version == approved.version
+                and party.network.subnet_of(approved)  # type: ignore[arg-type]
+            )
+        case EnvironmentEndpoint(name=name):
+            return placed.environment == name
+        case ZoneEndpoint(zone=zone, device=device):
+            if party.zone is None or party.zone.casefold() != zone.casefold():
+                return False
+            if device is None:
+                return True
+            return party.device is not None and party.device.casefold() == device.casefold()
+    return False
+
+
 __all__ = [
+    "FlowMatch",
     "FlowQuery",
     "Party",
+    "RegisterMatcher",
     "normalise_network",
     "service_covers",
 ]
