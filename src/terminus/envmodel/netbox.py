@@ -258,6 +258,19 @@ class NetBoxMap:
             if placement.environment is not None
         )
 
+    def inside(self, network: Network | str) -> tuple[tuple[Network, str | None], ...]:
+        """Every NetBox prefix that equals or lies inside ``network``, placed or not.
+
+        The environment is ``None`` for a prefix that is not placed. Such a prefix still matters:
+        it hides the wider placed prefix around it, so the addresses in it are unknown.
+        """
+        wanted = parse_network(network)
+        return tuple(
+            (prefix, placement.environment)
+            for prefix, placement in self._prefixes.overlapping(wanted)
+            if prefix.version == wanted.version and prefix.subnet_of(wanted)  # type: ignore[arg-type]
+        )
+
     def vlan(self, vlan: int) -> Resolution:
         """The environment of a VLAN number, when every NetBox VLAN with it agrees.
 
