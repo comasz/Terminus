@@ -1,0 +1,43 @@
+# Example approved-flow register. Copy to register.local.toml (git-ignored) and replace
+# every entry with your own. Only people add, renew or remove entries; Terminus reads this
+# file and reports against it. Every value here is a reserved example value.
+#
+# An entry approves one direction only, for the named services only, from the approval
+# date up to and including the expiry date.
+
+version = 1
+
+# A whole environment talking to one network, with a port list and a range.
+[[entries]]
+id = "dev-reports-to-db"
+source = { environment = "dev" }
+destination = { network = "192.0.2.0/24" }
+services = [{ protocol = "tcp", ports = [5432, "8000-8010"] }]
+owner = "Example Team"
+reason = "Reporting reads the database."
+reference = "TICKET-1"
+approved = 2026-01-15
+expires = 2027-01-15
+
+# Two networks, one service. A single host is written as a /32 (IPv6: /128).
+[[entries]]
+id = "monitoring-dns"
+source = { network = "198.51.100.0/24" }
+destination = { network = "203.0.113.53/32" }
+services = [{ protocol = "udp", ports = [53] }, { protocol = "tcp", ports = [53] }]
+owner = "Example Operations"
+reason = "Monitoring probes resolve names through the resolver."
+approved = 2026-03-01
+expires = 2026-12-31
+
+# A firewall zone as the destination, IPv6 and ICMP. Add `device = "<inventory name>"`
+# to the zone table to limit it to one device from the [[devices]] inventory.
+[[entries]]
+id = "ops-ping-dmz"
+source = { network = "2001:db8:10::/48" }
+destination = { zone = "dmz" }
+services = [{ protocol = "icmpv6" }]
+owner = "Example Operations"
+reason = "Reachability checks from the operations network."
+approved = 2026-02-01
+expires = 2026-08-01
