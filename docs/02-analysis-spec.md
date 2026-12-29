@@ -83,7 +83,7 @@ Expired entries count as unapproved. Only people edit the register; Terminus rea
 
 ### The register file
 
-The register is a TOML file at `register_path` (default `register.local.toml`, git-ignored; keep the real one in your own reviewed repository). TOML is read by the standard library, so it needs no extra dependency and has none of YAML's implicit typing. A file starts with `version = 1` and holds one `[[entries]]` table per approved flow:
+The register is a TOML file at `register_path` (default `register.local.toml`, git-ignored; keep the real one in your own reviewed repository; `register.example.toml` shows every kind of endpoint with reserved example values only). TOML is read by the standard library, so it needs no extra dependency and has none of YAML's implicit typing. A file starts with `version = 1` and holds one `[[entries]]` table per approved flow:
 
 ```toml
 version = 1

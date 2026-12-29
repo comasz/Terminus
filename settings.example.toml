@@ -1,6 +1,7 @@
 # Example Terminus settings. Copy to settings.local.toml (git-ignored) and edit.
 # Every value shown is the default. Credentials never belong here.
 
+# The approved-flow register (see register.example.toml). Keep the real one out of this repository.
 register_path = "register.local.toml"
 
 [collection]
