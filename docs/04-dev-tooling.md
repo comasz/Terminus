@@ -17,7 +17,7 @@ Use [Task](https://taskfile.dev) (go-task) with a single `Taskfile.yml` at the r
 | `format` | Auto-format the code | |
 | `check-secrets` | Scan the working tree and staged changes for keys and tokens | Fails on any finding |
 | `check-licences` | List dependency licences and fail on any not allowed by the development guide | |
-| `check-data` | Fail if configs, flow data, logs, databases or exports are tracked by git | |
+| `check-data` | Fail if configs, flow data, logs, databases or exports are tracked by git | Also fails on a tracked `register.local.*` or `settings.local.*`, on any register other than `register.example.toml`, and on a network in the example register that is not a reserved documentation network |
 | `check-gateway` | Fail if any module outside `gateway` imports an SSH, NETCONF or device-API client | Core safety invariant. One reviewed exception: `envmodel/netbox_http.py` may import `http.client` (and nothing else banned) to read NetBox, which is an inventory system and not a device |
 | `batfish-up` | Start a local Batfish container for integration tests | Local only |
 | `dashboard` | Start the API and dashboard locally over synthetic data | |

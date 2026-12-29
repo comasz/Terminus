@@ -38,8 +38,7 @@ frontend/out/
 
 # Local operator files
 settings.local.toml
-register.local.toml
-register.local.yaml
+register.local.*
 
 # OS and editor
 .DS_Store
