@@ -102,6 +102,8 @@ leftover_check_whole_word_below = 4
 high_risk_ports = [21, 23, 69, 135, 139, 445, 3389]
 management_ports = [22, 23, 161, 443, 8443]
 wide_ipv4_prefix_length = 16
+wide_ipv6_prefix_length = 48
+wide_port_count = 1000
 unused_rule_days = 90
 
 [analysis.severity_weights]

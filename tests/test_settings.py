@@ -387,3 +387,13 @@ def test_netbox_table_rejects_bad_shapes(tmp_path: Path, text: str) -> None:
 
 def test_the_register_is_a_toml_file_by_default() -> None:
     assert Settings().register_path == "register.local.toml"
+
+
+def test_analysis_breadth_defaults_and_overrides(tmp_path: Path) -> None:
+    defaults = Settings().analysis
+    assert (defaults.wide_ipv4_prefix_length, defaults.wide_ipv6_prefix_length) == (16, 48)
+    assert defaults.wide_port_count == 1000
+    text = "[analysis]\nwide_ipv6_prefix_length = 56\nwide_port_count = 200\n"
+    s = load_settings(write(tmp_path, text))
+    assert (s.analysis.wide_ipv6_prefix_length, s.analysis.wide_port_count) == (56, 200)
+    assert s.analysis.wide_ipv4_prefix_length == 16

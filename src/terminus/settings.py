@@ -195,7 +195,11 @@ class AnalysisSettings:
 
     high_risk_ports: tuple[int, ...] = (21, 23, 69, 135, 139, 445, 3389)
     management_ports: tuple[int, ...] = (22, 23, 161, 443, 8443)
-    wide_ipv4_prefix_length: int = 16  # source/destination prefixes shorter than this are wide
+    # A rule's source or destination network with a prefix shorter than this is wide.
+    wide_ipv4_prefix_length: int = 16
+    wide_ipv6_prefix_length: int = 48
+    # A rule whose TCP or UDP service covers more ports than this is wide.
+    wide_port_count: int = 1000
     unused_rule_days: int = 90
     severity_weights: dict[str, int] = field(
         default_factory=lambda: {"low": 1, "medium": 3, "high": 7, "critical": 10}
