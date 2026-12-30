@@ -141,6 +141,31 @@ Concerns are listed for expired and future entries as well, so that a renewal ca
 
 A query with a TCP or UDP service and no ports, ports on an ICMP service, or a port outside 1-65535 is refused with `ValueError`, as is a network that is not valid text.
 
+## The rule model
+
+Whatever a device's configuration looks like, analysis reads one shape. A `Rule` (in `terminus.analysis`) has a `device`, the `policy` it sits in (an access list, a zone-pair policy, a rule base), a `name`, a `position` (1 is looked at first), an `action` (`permit` or `deny`), `sources` and `destinations` (address sets), `services`, `source_zones` and `destination_zones`, `enabled`, and `unmodelled`. A `RuleSet` holds the rules of any number of devices in one order (device, policy, position); a rule's key (device, policy, name) is unique, and so is its position within a policy. Devices compare without regard to case.
+
+The values are checked when they are built and are immutable, sorted and merged into one form, so equal rules compare equal. The model is written to describe a rule as **wider, never narrower**, than it may be:
+
+- **"Any" is said out loud.** Each address, zone and service set has `matches_any`. A set that matches nothing cannot be built, so an empty list is never read as "any".
+- **What could not be resolved is kept.** An address object, FQDN, service or application name the extractor could not turn into networks or ports is stored as an `unresolved` name. A set holding one is not `bounded`, and the breadth check below calls it wide.
+- **Negation is wide.** A negated address set ("everything except these") is never bounded.
+- **Conditions the model cannot express** (a schedule, a user, a source port) are listed in `unmodelled`, and the rule is described without them.
+- **A disabled rule permits nothing**, and neither does a deny. `Rule.permits` is "a permit that is switched on". An earlier rule in the same policy may still stop some of it; working that out is Batfish's job, not the model's.
+- Networks are strict (no host bits), IPv4-mapped IPv6 is read as IPv4, and nested or adjacent networks are merged. A `/0` of one family is not "any". TCP and UDP with no ports mean every port and are written that way (1 to 65535 is folded into it); ICMP, ICMPv6 and IP protocols by number have no ports. Port ranges are sorted and merged, and ports of one protocol add up across the services of a set. Names are 1 to 255 printable characters, and no set holds more than 10,000 elements.
+
+`ServiceSet.register_services()` gives the part of a service set the register can describe, as register services, ready for a flow query; `other_protocols` and `bounded` say what it could not describe.
+
+### How broad a rule is
+
+`assess_breadth(rule, rules)` states, for the thresholds in `[analysis]`, what a rule *matches*; it does not say whether that is a problem (the findings choose which rules to look at). `load_breadth_rules(settings)` checks the thresholds and raises `RuleError` listing every bad value.
+
+- `wide_sources` / `wide_destinations`: the side is `any`, negated, holds an unresolved name, or has a network with a prefix shorter than `wide_ipv4_prefix_length` or `wide_ipv6_prefix_length` (exactly the limit is not wider).
+- `unbounded_services`: the service is `any` or holds an unresolved name. The ports listed below then cover only what is resolved, and the rule may reach any port.
+- `wide_ports`: the service is `any`, or the ports of one TCP or UDP service add up to more than `wide_port_count`.
+- `high_risk_ports` and `management_ports`: the ports of those two lists that the rule reaches (`any` and all-ports reach every one).
+- `reasons`: one plain sentence per wide part, in a fixed order.
+
 ## Configuration analysis with Batfish
 
 [Batfish](https://github.com/batfish/batfish) runs as a separate service. Terminus loads each redacted snapshot into it through its Python client and asks it to:
