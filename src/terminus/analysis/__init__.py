@@ -1,5 +1,6 @@
 """Rule logic: the rule model, and (later) Batfish integration and the findings built on it."""
 
+from terminus.analysis.breadth import Breadth, BreadthRules, assess_breadth, load_breadth_rules
 from terminus.analysis.rules import (
     Action,
     AddressSet,
@@ -16,6 +17,8 @@ from terminus.analysis.rules import (
 __all__ = [
     "Action",
     "AddressSet",
+    "Breadth",
+    "BreadthRules",
     "Rule",
     "RuleError",
     "RuleKey",
@@ -24,4 +27,6 @@ __all__ = [
     "RuleSet",
     "ServiceSet",
     "ZoneSet",
+    "assess_breadth",
+    "load_breadth_rules",
 ]

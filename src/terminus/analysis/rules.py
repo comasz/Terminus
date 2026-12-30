@@ -165,12 +165,15 @@ class AddressSet:
         """Whether the set is exactly the listed networks: not any, not negated, all resolved."""
         return not (self.matches_any or self.negated or self.unresolved)
 
+    def members(self) -> str:
+        """The listed networks and unresolved names as text, without the negation."""
+        parts = [str(n) for n in self.networks] + [f"{u} (not resolved)" for u in self.unresolved]
+        return ", ".join(parts)
+
     def describe(self) -> str:
         if self.matches_any:
             return "any"
-        parts = [str(n) for n in self.networks] + [f"{u} (not resolved)" for u in self.unresolved]
-        text = ", ".join(parts)
-        return f"anything except {text}" if self.negated else text
+        return f"anything except {self.members()}" if self.negated else self.members()
 
 
 @dataclass(frozen=True)

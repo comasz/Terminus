@@ -186,6 +186,8 @@ class TestZoneSet:
     def test_names_and_membership_ignore_case(self) -> None:
         z = ZoneSet.of("Trust", "DMZ")
         assert "trust" in z
+        assert "TRUST" in z
+        assert "dMz" in z
         assert "dmz" in z
         assert "untrust" not in z
         assert not z.matches_any
