@@ -112,6 +112,21 @@ medium = 3
 high = 7
 critical = 10
 
+# The Batfish service that analyses redacted snapshots. It runs on its own (see the
+# batfish-up task) and only ever receives redacted configuration text.
+[batfish]
+host = "localhost"
+port = 9996
+# Talk to the service over HTTPS. With ssl on, the certificate is always checked.
+ssl = false
+verify_ssl_certs = true
+# One request to the service; uploading and parsing a snapshot are not limited by this.
+timeout_seconds = 120.0
+# The Batfish network the snapshots are loaded under.
+network = "terminus"
+# A snapshot with more configuration text than this many bytes is not uploaded.
+max_upload_bytes = 268435456
+
 # The environment model: which environment each subnet, VLAN, zone and device belongs to.
 # This map always wins over NetBox and zone-name inference. Anything it does not cover is
 # the reserved environment "unknown", which is reported as a gap, never guessed.

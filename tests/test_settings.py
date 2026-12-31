@@ -397,3 +397,26 @@ def test_analysis_breadth_defaults_and_overrides(tmp_path: Path) -> None:
     s = load_settings(write(tmp_path, text))
     assert (s.analysis.wide_ipv6_prefix_length, s.analysis.wide_port_count) == (56, 200)
     assert s.analysis.wide_ipv4_prefix_length == 16
+
+
+def test_batfish_defaults_and_loads(tmp_path: Path) -> None:
+    defaults = Settings().batfish
+    assert (defaults.host, defaults.port, defaults.ssl) == ("localhost", 9996, False)
+    assert defaults.verify_ssl_certs is True
+    assert (defaults.timeout_seconds, defaults.network) == (120.0, "terminus")
+    assert defaults.max_upload_bytes == 256 * 1024 * 1024
+    s = load_settings(
+        write(tmp_path, '[batfish]\nhost = "bf.example.com"\nport = 9999\ntimeout_seconds = 30\n')
+    )
+    assert (s.batfish.host, s.batfish.port, s.batfish.timeout_seconds) == (
+        "bf.example.com",
+        9999,
+        30.0,
+    )
+    assert s.batfish.network == "terminus"
+
+
+def test_batfish_table_refuses_unknown_and_mistyped_keys(tmp_path: Path) -> None:
+    for text in ("[batfish]\nhosts = 1\n", '[batfish]\nport = "9996"\n', "[batfish]\nssl = 1\n"):
+        with pytest.raises(SettingsError):
+            load_settings(write(tmp_path, text))

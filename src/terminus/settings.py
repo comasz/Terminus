@@ -207,6 +207,24 @@ class AnalysisSettings:
 
 
 @dataclass(frozen=True)
+class BatfishSettings:
+    """The Batfish service that analyses redacted snapshots (docs/02-analysis-spec.md).
+
+    Batfish runs as its own service and only ever receives redacted configuration text from
+    the snapshot store. Terminus never starts it and never sends it anything but snapshots
+    and questions.
+    """
+
+    host: str = "localhost"  # a host name or an IP address; plain text, no scheme or port
+    port: int = 9996  # the coordinator's v2 port
+    ssl: bool = False  # talk to the service over HTTPS
+    verify_ssl_certs: bool = True  # with ssl, check the certificate; turning it off is refused
+    timeout_seconds: float = 120.0  # one request to the service; uploads and parsing are exempt
+    network: str = "terminus"  # the Batfish network the snapshots are loaded under
+    max_upload_bytes: int = 268_435_456  # a snapshot with more text than this is not uploaded
+
+
+@dataclass(frozen=True)
 class SubnetMapping:
     """One subnet assigned to an environment (docs/02-analysis-spec.md)."""
 
@@ -367,6 +385,7 @@ class Settings:
     devices: tuple[DeviceSettings, ...] = ()  # the device inventory: [[devices]] tables
     redaction: RedactionSettings = field(default_factory=RedactionSettings)
     analysis: AnalysisSettings = field(default_factory=AnalysisSettings)
+    batfish: BatfishSettings = field(default_factory=BatfishSettings)
     environments: EnvironmentSettings = field(default_factory=EnvironmentSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
     register_path: str = "register.local.toml"  # the approved-flow register, a TOML file
