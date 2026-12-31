@@ -38,6 +38,10 @@ class BatfishUnavailable(BatfishError):
     """The Batfish service could not be reached, or the client library is not installed."""
 
 
+class BatfishFailed(BatfishError):
+    """The client or the service failed while doing what was asked (class name only)."""
+
+
 class BatfishRefused(BatfishError):
     """A snapshot was not uploaded because it is not acceptable. Nothing was sent."""
 

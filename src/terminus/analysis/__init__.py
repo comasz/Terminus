@@ -3,6 +3,7 @@
 from terminus.analysis.batfish import (
     BatfishAnswerError,
     BatfishError,
+    BatfishFailed,
     BatfishOptions,
     BatfishRefused,
     BatfishService,
@@ -13,6 +14,7 @@ from terminus.analysis.batfish import (
     ParsedFile,
     load_batfish_options,
 )
+from terminus.analysis.batfish_client import PyBatfishService
 from terminus.analysis.batfish_load import CoverageGap, GapKind, LoadedSnapshot, load_snapshot
 from terminus.analysis.breadth import Breadth, BreadthRules, assess_breadth, load_breadth_rules
 from terminus.analysis.rules import (
@@ -33,6 +35,7 @@ __all__ = [
     "AddressSet",
     "BatfishAnswerError",
     "BatfishError",
+    "BatfishFailed",
     "BatfishOptions",
     "BatfishRefused",
     "BatfishService",
@@ -46,6 +49,7 @@ __all__ = [
     "InitIssue",
     "LoadedSnapshot",
     "ParsedFile",
+    "PyBatfishService",
     "Rule",
     "RuleError",
     "RuleKey",

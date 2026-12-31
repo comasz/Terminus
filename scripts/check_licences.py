@@ -21,7 +21,7 @@ DENIED = ("AGPL", "GPL", "AFFERO", "GENERAL PUBLIC")
 # allowed list. Each entry must match the exact licence string reported.
 DEV_ONLY_EXCEPTIONS = {"typing-extensions": "PSF-2.0"}
 ROOT = "terminus"
-ROOT_EXTRAS = ("dev",)
+ROOT_EXTRAS = ("dev", "batfish")
 
 
 def classify(text: str) -> str:
