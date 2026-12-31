@@ -17,7 +17,12 @@ dependencies = [
 terminus = "terminus.cli:main"
 
 [project.optional-dependencies]
+# The client for the separately run Batfish service (Apache-2.0).
+batfish = [
+  "pybatfish>=2026.9",
+]
 dev = [
+  "pybatfish>=2026.9",
   "pytest>=8",
   "pytest-cov>=5",
   "mypy>=1.10",

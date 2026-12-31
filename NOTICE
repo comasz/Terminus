@@ -19,6 +19,11 @@ Paramiko
 All other runtime dependencies (cryptography, bcrypt, PyNaCl, cffi, pycparser
 and invoke) are under permissive licences (Apache-2.0, BSD or MIT).
 
+The optional client for the separately run Batfish service (pybatfish, Apache-2.0)
+brings in pandas, NumPy, requests, PyYAML, certifi (MPL-2.0, unmodified) and
+a few more libraries under permissive licences (Apache-2.0, BSD, MIT or MPL-2.0).
+Batfish itself is not part of this product: it runs as its own service.
+
 Names of network vendors, products and projects mentioned
 in this project are trademarks of their respective owners and are used only to
 describe compatibility. This project is not affiliated with or endorsed by any

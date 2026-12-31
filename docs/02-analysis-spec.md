@@ -178,6 +178,37 @@ The values are checked when they are built and are immutable, sorted and merged 
 
 Terminus never asks Batfish to do anything that touches a real network. Batfish only ever sees redacted configuration text.
 
+### Loading a snapshot
+
+`terminus.analysis` reaches Batfish only through the `BatfishService` Protocol, so analysis is tested with a fake service. One class, `PyBatfishService`, implements it with the Batfish Python client (`pybatfish`, an optional dependency installed with `terminus[batfish]` and imported only when a connection is first needed). The Protocol is small today (list the service's snapshots, load one, read how each file parsed, read what Batfish noticed, delete one) and grows with the questions the analysis asks.
+
+`load_snapshot(service, store, snapshot_id, options)` is the only way a snapshot reaches the service:
+
+- **Only redacted text, only from the store.** The function takes a snapshot id, not text. The store holds nothing but redacted configurations, and `verify` checks every file against its manifest first, so a damaged snapshot raises and nothing is sent. Only the `running-config` artefact of each device is uploaded, as `<device>.cfg`, and a snapshot with more text than `max_upload_bytes` is refused.
+- **Snapshots are never replaced.** The Batfish snapshot has the same name as the stored one. If the service already has it, it is not uploaded again (`reused`), and the parse results are read as they stand.
+- **A local, private hop.** The client is given the `[batfish]` settings and switches off proxies taken from the environment. A service on another machine needs `ssl = true`, and with TLS the certificate is always checked; the settings loader refuses anything else. The files are staged in a new owner-only temporary folder that is removed whatever happens. A failed upload also removes what it may have left in the service.
+- **Failures never quote text.** A client or service failure is reported by its class name only, and an answer table that lacks an expected column is refused, never read as empty.
+
+### Coverage gaps
+
+Batfish is never trusted to have understood a file. The result lists every device Terminus uploaded, and every one is either fully parsed or named in `gaps` with a reason (one plain sentence, never a quoted line):
+
+| Gap | Meaning |
+| --- | --- |
+| `not_collected` | The collection of the device failed in this snapshot, so nothing was analysed |
+| `no_result` | Batfish gave no result, or more than one, for the device's file |
+| `empty` | Batfish found the file empty |
+| `failed` | Batfish could not parse it |
+| `unrecognised_format` | Batfish could not tell what kind of configuration it is |
+| `wrong_format` | Batfish read it as another platform than the one it was collected from |
+| `partly_parsed` | Some lines were not understood (the count is given) |
+| `not_modelled` | No device was built from the file |
+| `unknown_status` | Batfish gave a parse status Terminus does not know, which is never a success |
+
+The unrecognised lines themselves are kept as `issues` (file, line numbers, and the redacted line cut to 200 printable characters), for the dashboard's parse-coverage view. A snapshot is `fully_parsed` only when it has devices and no gaps.
+
+PAN-OS is a known gap today: collection stores the XML export, and Batfish reads only the `set` form of a PAN-OS configuration, so PAN-OS devices are reported as `partly_parsed` until collection or extraction handles them differently. That is reported, not hidden.
+
 ## The four finding families
 
 **1. Unapproved allowlisting.**
@@ -209,7 +240,7 @@ Each finding has a family, a severity from configurable weights, a plain-languag
 
 ## Settings
 
-Environment rules, allowed environment pairs, high-risk service lists, breadth thresholds, unused-rule periods, severity weights and the register's location all live in a settings file with documented defaults.
+Environment rules, allowed environment pairs, high-risk service lists, breadth thresholds, unused-rule periods, severity weights, the register's location and the address of the Batfish service (`[batfish]`) all live in a settings file with documented defaults.
 
 ## Acceptance checklist
 

@@ -1,5 +1,21 @@
-"""Rule logic: the rule model, and (later) Batfish integration and the findings built on it."""
+"""Rule logic: the rule model, the Batfish service and (later) the findings built on them."""
 
+from terminus.analysis.batfish import (
+    BatfishAnswerError,
+    BatfishError,
+    BatfishFailed,
+    BatfishOptions,
+    BatfishRefused,
+    BatfishService,
+    BatfishSettingsError,
+    BatfishUnavailable,
+    FileStatus,
+    InitIssue,
+    ParsedFile,
+    load_batfish_options,
+)
+from terminus.analysis.batfish_client import PyBatfishService
+from terminus.analysis.batfish_load import CoverageGap, GapKind, LoadedSnapshot, load_snapshot
 from terminus.analysis.breadth import Breadth, BreadthRules, assess_breadth, load_breadth_rules
 from terminus.analysis.rules import (
     Action,
@@ -17,8 +33,23 @@ from terminus.analysis.rules import (
 __all__ = [
     "Action",
     "AddressSet",
+    "BatfishAnswerError",
+    "BatfishError",
+    "BatfishFailed",
+    "BatfishOptions",
+    "BatfishRefused",
+    "BatfishService",
+    "BatfishSettingsError",
+    "BatfishUnavailable",
     "Breadth",
     "BreadthRules",
+    "CoverageGap",
+    "FileStatus",
+    "GapKind",
+    "InitIssue",
+    "LoadedSnapshot",
+    "ParsedFile",
+    "PyBatfishService",
     "Rule",
     "RuleError",
     "RuleKey",
@@ -28,5 +59,7 @@ __all__ = [
     "ServiceSet",
     "ZoneSet",
     "assess_breadth",
+    "load_batfish_options",
     "load_breadth_rules",
+    "load_snapshot",
 ]
