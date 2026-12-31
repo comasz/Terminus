@@ -400,3 +400,39 @@ def test_every_platform_has_expected_formats() -> None:
 def test_nothing_loaded_is_never_fully_parsed() -> None:
     empty = LoadedSnapshot(SID, "terminus", (), (), (), (), False)
     assert not empty.fully_parsed
+
+
+@pytest.mark.parametrize(
+    ("state", "kind", "fmt"),
+    [
+        (FileStatus.UNKNOWN, GapKind.UNRECOGNISED_FORMAT, "UNKNOWN"),
+        (FileStatus.EMPTY, GapKind.EMPTY, "EMPTY"),
+        (FileStatus.FAILED, GapKind.FAILED, "UNKNOWN"),
+    ],
+)
+def test_a_file_batfish_could_not_read_is_one_gap_not_two(
+    store: SnapshotStore, options: BatfishOptions, state: FileStatus, kind: GapKind, fmt: str
+) -> None:
+    loaded = loaded_with(store, options, [status("rtr1.cfg", state, fmt, ()), GOOD_SRX])
+    assert gaps(loaded) == [("rtr1", kind)]
+
+
+def test_device_names_with_capitals_are_matched_and_counted(
+    store: SnapshotStore, options: BatfishOptions
+) -> None:
+    sid = save(store, items=(("Core-FW", Vendor.IOS, IOS_TEXT),))
+    fake = FakeBatfish()
+    fake.parsed = [
+        ParsedFile(
+            "configs/Core-FW.cfg", FileStatus.PARTIALLY_UNRECOGNIZED, "CISCO_IOS", ("core-fw",)
+        )
+    ]
+    fake.issues = [
+        InitIssue("configs/Core-FW.cfg", "Parse warning", "d", (1,)),
+        InitIssue("configs/core-fw.cfg", "Parse warning", "d", (2,)),
+    ]
+    loaded = load_snapshot(as_service(fake), store, sid, options)
+    [gap] = loaded.gaps
+    assert (gap.device, gap.kind) == ("Core-FW", GapKind.PARTLY_PARSED)
+    assert "2 line(s)" in gap.reason
+    assert loaded.gaps_of("core-fw") == loaded.gaps

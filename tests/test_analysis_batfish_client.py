@@ -619,3 +619,15 @@ def test_the_default_settings_point_at_this_machine_only() -> None:
     defaults = BatfishSettings()
     assert defaults.host == "localhost"
     assert defaults.ssl is False
+
+
+def test_an_answer_with_too_many_rows_is_not_read(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("terminus.analysis.batfish_client.MAX_ROWS", 2)
+    harness.service.snapshot_names("terminus")
+    harness.session.status_frame = FakeFrame(STATUS_COLUMNS, [status_row()] * 2)
+    assert len(harness.service.file_parse_status("terminus", SNAP)) == 2
+    harness.session.status_frame = FakeFrame(STATUS_COLUMNS, [status_row()] * 3)
+    with pytest.raises(BatfishAnswerError, match="rows"):
+        harness.service.file_parse_status("terminus", SNAP)
