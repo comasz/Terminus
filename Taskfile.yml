@@ -58,3 +58,16 @@ tasks:
     desc: Fail if any module outside the gateway imports an SSH, NETCONF or device-API client
     cmds:
       - "{{.PY}} scripts/check_gateway.py"
+
+  batfish-up:
+    desc: Start a local Batfish container for integration tests (reachable from this machine only)
+    vars:
+      # Pinned by digest. The container only ever receives redacted synthetic test snapshots.
+      IMAGE: batfish/allinone@sha256:54cb0ed94fd9a3c1ca0985f73e5be479e955cee9b9f6a6799b66be3364fd8e5c
+    cmds:
+      - docker run --detach --rm --name terminus-batfish --publish 127.0.0.1:9996:9996 {{.IMAGE}}
+
+  batfish-down:
+    desc: Stop the local Batfish container
+    cmds:
+      - docker stop terminus-batfish
