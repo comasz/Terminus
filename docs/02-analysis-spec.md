@@ -180,7 +180,7 @@ Terminus never asks Batfish to do anything that touches a real network. Batfish 
 
 ### Loading a snapshot
 
-`terminus.analysis` reaches Batfish only through the `BatfishService` Protocol, so analysis is tested with a fake service. One class, `PyBatfishService`, implements it with the Batfish Python client (`pybatfish`, an optional dependency installed with `terminus[batfish]` and imported only when a connection is first needed). The Protocol is small today (list the service's snapshots, load one, read how each file parsed, read what Batfish noticed, delete one) and grows with the questions the analysis asks.
+`terminus.analysis` reaches Batfish only through the `BatfishService` Protocol, so analysis is tested with a fake service. One class, `PyBatfishService`, implements it with the Batfish Python client (`pybatfish`, an optional dependency installed with `terminus[batfish]` and imported only when a connection is first needed). The Protocol is small today (list the service's snapshots, load one, read how each file parsed, read what Batfish noticed, read one device's model, delete one) and grows with the questions the analysis asks.
 
 `load_snapshot(service, store, snapshot_id, options)` is the only way a snapshot reaches the service:
 
@@ -208,6 +208,35 @@ Batfish is never trusted to have understood a file. The result lists every devic
 The unrecognised lines themselves are kept as `issues` (file, line numbers, and the redacted line cut to 200 printable characters), for the dashboard's parse-coverage view. A snapshot is `fully_parsed` only when it has devices and no gaps.
 
 PAN-OS is a known gap today: collection stores the XML export, and Batfish reads only the `set` form of a PAN-OS configuration, so PAN-OS devices are reported as `partly_parsed` until collection or extraction handles them differently. That is reported, not hidden.
+
+### Extracting rules
+
+`extract_snapshot(service, network, snapshot, devices)` turns Batfish's model of each device into `Rule` values (see [The rule model](#the-rule-model)). For each device the client asks for the vendor-independent model (`viModel`, one device at a time) and keeps only four parts of it as plain JSON: the filters (ACLs, firewall rules and zone-pair policies), the zones, the named address sets, and where filters are applied on interfaces. Everything else is dropped, and so is the explanatory text Batfish attaches to each match. An answer that is too large or too deeply nested, for another device, or of an unexpected shape is refused.
+
+Each line of a filter is a match expression: a tree of "and", "or" and "not" over header-space matches (addresses, protocols, destination ports), references to named address sets and to other filters. The extractor reads that tree into alternatives, each a source, a destination and a service, and a line becomes one rule per alternative that differs in more than one of them (alternatives that differ in only one are joined when the union is exact). Rules keep the line's order as their position, and a line's text as its name (made unique within the policy, never quoted in a message). What is read:
+
+| Platform | Where the rules come from |
+| --- | --- |
+| Cisco IOS, NX-OS | Each ACL, with the ACL's name as the policy. NX-OS adds an alternative for non-initial fragments to every line with a port (see below). |
+| Cisco ASA | Each named ACL. The `access-group` is the interface's post-transformation incoming filter, which is how an ACL is found to be applied. |
+| Junos | Each zone-pair policy (`from-zone` to `to-zone`), with the two zones as the rule's zones; the condition on the incoming interface that Batfish adds is the source zone and is dropped. Named address-book entries and sets are resolved. |
+| PAN-OS | Not yet: see the known gap above. |
+
+Filters Batfish generates itself (their names start with `~`) are not policies, but are followed when a policy refers to them.
+
+**Wider, never narrower.** Whatever cannot be said exactly is widened, and the rule lists what was left out in `unmodelled`:
+
+- A condition on a source port, ICMP type or code, TCP flags, DSCP, ECN or packet length is left out. A protocol Terminus has no name for (or one not in its small table) is an unresolved service, never guessed.
+- An address set that is undefined, has a wildcard mask with gaps, is IPv6 or is of a kind Terminus does not know is an unresolved name, and the rule counts as wide.
+- Batfish answers `FalseExpr` for a condition it could not model, for example an address book entry that is a DNS name, and then treats the line as never matching. The real device does not, so the condition is dropped and noted; the line stays, as wide as the rest of it says. Dropping the line would hide a permit.
+- "Permitted by another filter" is everything that filter's permit lines match, ignoring the deny lines before them. "Denied by another filter", an exclusion inside an address list and a "not" of anything but a plain address condition are read as true, and noted.
+- More than 64 alternatives in one line are merged into one wider rule. A line that takes more than 50,000 steps to read becomes one as wide as it can be. A condition that cannot be read at all (an unexpected shape) does the same.
+
+One reading is not wider: a condition that only non-initial fragments meet (fragment offset above 0) adds no flow, because such a packet has no port and continues a flow whose first packet was already judged. A line that is only that matches nothing as modelled and is named in the notes; an alternative that is only that is dropped.
+
+**What is reported besides rules.** `Extraction.notes` holds plain sentences, never a quoted line of configuration. *Gaps* are things missing from the rules: a line with no action Terminus knows (`unreadable_line`), and a device whose model could not be read (`device_failed`, with the class name of the failure only). Information: a line that matches nothing as modelled (`never_matches`), a policy used for several zone pairs (`ambiguous_zones`), and **unbound policies** (`unbound_policy`): a filter that is applied to no interface, is no zone-pair policy and is reached from none that is. Its rules are still listed, since an ACL may be applied in a way Batfish does not model, and findings must say that such a rule is not known to be live. `Extraction.filters` lists where filters are applied, for the findings about interfaces and zones with no filter.
+
+**Limits.** Batfish models IPv4 only, so IPv6 rules are not extracted (an IPv6 address in a line is an unresolved name). Rules are read as first-match lists; the model does not work out what an earlier rule stops, and the default action at the end of a policy is not extracted yet. Address translation and routing are not applied here.
 
 ## The four finding families
 
