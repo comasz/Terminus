@@ -19,6 +19,14 @@ from terminus.analysis.batfish import (
 from terminus.analysis.batfish_client import PyBatfishService
 from terminus.analysis.batfish_load import CoverageGap, GapKind, LoadedSnapshot, load_snapshot
 from terminus.analysis.breadth import Breadth, BreadthRules, assess_breadth, load_breadth_rules
+from terminus.analysis.extract import (
+    Extraction,
+    ExtractionNote,
+    NoteKind,
+    extract_device,
+    extract_rules,
+    extract_snapshot,
+)
 from terminus.analysis.rules import (
     Action,
     AddressSet,
@@ -47,11 +55,14 @@ __all__ = [
     "BreadthRules",
     "CoverageGap",
     "DeviceModel",
+    "Extraction",
+    "ExtractionNote",
     "FileStatus",
     "GapKind",
     "InitIssue",
     "InterfaceFilter",
     "LoadedSnapshot",
+    "NoteKind",
     "ParsedFile",
     "PyBatfishService",
     "Rule",
@@ -63,6 +74,9 @@ __all__ = [
     "ServiceSet",
     "ZoneSet",
     "assess_breadth",
+    "extract_device",
+    "extract_rules",
+    "extract_snapshot",
     "load_batfish_options",
     "load_breadth_rules",
     "load_snapshot",
