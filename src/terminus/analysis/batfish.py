@@ -18,7 +18,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 
 from terminus.settings import Settings
 
@@ -106,6 +106,32 @@ class InitIssue:
     text: str = ""
 
 
+@dataclass(frozen=True)
+class InterfaceFilter:
+    """One filter Batfish applies on an interface: ``direction`` is ``"in"`` or ``"out"``."""
+
+    interface: str
+    direction: str
+    access_list: str
+
+
+@dataclass(frozen=True)
+class DeviceModel:
+    """The parts of Batfish's vendor-independent model of one device that rule extraction reads.
+
+    ``access_lists`` (filters, ACLs and zone-pair policies, including ones Batfish generated),
+    ``zones`` and ``ip_spaces`` (named address sets) map a name to Batfish's JSON for it, cut
+    down to plain dicts, lists, strings, numbers and booleans. ``filters`` says where the
+    access lists are applied. Nothing else of the model is kept.
+    """
+
+    node: str
+    access_lists: Mapping[str, Mapping[str, Any]]
+    zones: Mapping[str, Mapping[str, Any]]
+    ip_spaces: Mapping[str, Mapping[str, Any]]
+    filters: tuple[InterfaceFilter, ...]
+
+
 class BatfishService(Protocol):
     """What Terminus needs from a Batfish service.
 
@@ -128,6 +154,10 @@ class BatfishService(Protocol):
 
     def init_issues(self, network: str, snapshot: str) -> Sequence[InitIssue]:
         """Everything Batfish noticed while reading the snapshot."""
+        ...
+
+    def device_model(self, network: str, snapshot: str, node: str) -> DeviceModel:
+        """Batfish's model of one device (``node`` is a name from a parse result)."""
         ...
 
     def delete_snapshot(self, network: str, snapshot: str) -> None:
