@@ -21,6 +21,11 @@ widened and written down in the rule's ``unmodelled`` list:
   as true;
 - a line with more alternatives than :data:`MAX_ALTERNATIVES` is merged into one wider rule.
 
+One reading is not wider: a condition that matches only non-initial fragments (a fragment
+offset above 0) adds no flow, because such a packet has no port and continues a flow whose first
+packet was already judged. NX-OS adds that alternative to every ACL line with a port, so a line
+that is only that matches nothing, and an alternative that is only that is dropped.
+
 A line that is a deny is described the same way; only permits matter to findings. What could
 not be read at all (a line with no usable action) is a *gap*: named in the result, never
 silently dropped.
@@ -99,8 +104,6 @@ _UNMODELLED_FIELDS = {
     "notDscps": "DSCP",
     "ecns": "ECN",
     "notEcns": "ECN",
-    "fragmentOffsets": "fragment offset",
-    "notFragmentOffsets": "fragment offset",
     "packetLengths": "packet length",
     "notPacketLengths": "packet length",
 }
@@ -116,6 +119,8 @@ _KNOWN_FIELDS = frozenset(
         "notSrcIps",
         "srcIps",
         "srcOrDstIps",
+        "fragmentOffsets",
+        "notFragmentOffsets",
         *_UNMODELLED_FIELDS,
     }
 )
@@ -492,6 +497,50 @@ def _parse_ports(values: list[Any]) -> tuple[PortRange, ...]:
     return tuple(found)
 
 
+def _port_text(value: object) -> tuple[PortRange, ...]:
+    """Ports written as Batfish writes an integer space: ``22``, ``80-90,443``."""
+    found: list[PortRange] = []
+    for piece in _text(value).split(","):
+        parts = piece.strip().split("-")
+        if len(parts) not in (1, 2) or not all(p.isdecimal() for p in parts):
+            raise _Unreadable
+        first, last = int(parts[0]), int(parts[-1])
+        if not 1 <= first <= last <= MAX_PORT:
+            raise _Unreadable
+        found.append(PortRange(first, last))
+    return tuple(found)
+
+
+def _offset_ranges(value: object) -> list[tuple[int, int]]:
+    """Fragment offsets as (first, last) pairs."""
+    found: list[tuple[int, int]] = []
+    for raw in _list(value):
+        if isinstance(raw, int) and not isinstance(raw, bool):
+            first = last = raw
+        else:
+            parts = _text(raw).split("-")
+            if len(parts) not in (1, 2) or not all(p.isdecimal() for p in parts):
+                raise _Unreadable
+            first, last = int(parts[0]), int(parts[-1])
+        if first > last:
+            raise _Unreadable
+        found.append((first, last))
+    return found
+
+
+def _only_later_fragments(space: Mapping[str, Any]) -> bool:
+    """Whether a header space can match only non-initial fragments (fragment offset above 0).
+
+    Such a packet carries no port and continues a flow whose first packet was already judged,
+    so it adds no flow of its own. NX-OS, for one, adds this alternative to every ACL line.
+    """
+    wanted = _offset_ranges(space.get("fragmentOffsets"))
+    if wanted and not any(first <= 0 <= last for first, last in wanted):
+        return True
+    unwanted = _offset_ranges(space.get("notFragmentOffsets"))
+    return any(first <= 0 <= last for first, last in unwanted)
+
+
 def _without_ports(
     ports: tuple[PortRange, ...], taken: tuple[PortRange, ...]
 ) -> tuple[PortRange, ...]:
@@ -590,6 +639,12 @@ class _Reader:
             # In a zone-pair policy this only says the packet came from the zone's interfaces,
             # which the rule's source zone already says.
             return [_anything()] if self._in_zone_policy else [_anything(NOTE_SOURCE_INTERFACE)]
+        if kind == "MatchDestinationPort":
+            ports = _port_text(body.get("ports"))
+            both = ServiceSet(
+                (RuleService(RuleProtocol.TCP, ports), RuleService(RuleProtocol.UDP, ports))
+            )
+            return [_Cube(AddressSet.any(), AddressSet.any(), both)]
         if kind == "PermittedByAcl":
             return self._permitted_by(_text(body.get("aclName")), depth)
         if kind == "DeniedByAcl":
@@ -664,6 +719,8 @@ class _Reader:
 
     def _header_cubes(self, space: Mapping[str, Any]) -> list[_Cube]:
         """What the header space matches, before its own ``negate`` is applied."""
+        if _only_later_fragments(space):
+            return []
         notes: set[str] = set()
         for key, value in space.items():
             if key in _UNMODELLED_FIELDS and not _empty(value):
@@ -750,6 +807,10 @@ class _Reader:
             if _list(body.get("blacklist")):
                 self._space_notes.add(NOTE_EXCLUSION)
             return _union_sets(parts)
+        if kind == "PrefixIpSpace":
+            return _wildcard(_text(body.get("prefix"))) or AddressSet.any()
+        if kind == "IpIpSpace":
+            return _wildcard(_text(body.get("ip"))) or AddressSet.any()
         if kind == "IpSpaceReference":
             return self._reference(_text(body.get("name")))
         if kind == "AclIpSpace":
@@ -977,7 +1038,8 @@ def _policy_rules(
                     NoteKind.NEVER_MATCHES,
                     device,
                     shown,
-                    f"line {index + 1} can match no packet as Batfish models it",
+                    f"line {index + 1} matches no flow as modelled (no packet at all, or only "
+                    "non-initial fragments)",
                 )
             )
             continue

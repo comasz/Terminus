@@ -535,7 +535,6 @@ def test_excluded_protocols_are_noted_and_not_applied() -> None:
         ("tcpFlagsMatchConditions", "TCP flags"),
         ("dscps", "DSCP"),
         ("ecns", "ECN"),
-        ("fragmentOffsets", "fragment offset"),
         ("packetLengths", "packet length"),
     ],
 )
@@ -546,6 +545,97 @@ def test_conditions_the_model_cannot_express_are_left_out_and_noted(
     assert rule.unmodelled == (phrase,)
     assert svc(rule) == "tcp/all ports"
     assert one(hs(**{field: []})).unmodelled == ()  # an empty condition is no condition
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("fragmentOffsets", ["1-8191"]),
+        ("fragmentOffsets", [5]),
+        ("fragmentOffsets", ["1-10", "20-30"]),
+        ("notFragmentOffsets", ["0-0"]),
+        ("notFragmentOffsets", ["0-8191"]),
+        ("notFragmentOffsets", [0]),
+    ],
+)
+def test_a_condition_that_only_non_initial_fragments_meet_matches_no_flow(
+    field: str, value: list[Any]
+) -> None:
+    assert rules_of(hs(ipProtocols=["TCP"], **{field: value})) == ()
+    model = device({"P": acl(line("PERMIT", hs(**{field: value}), "fragments only"))})
+    result = extract_device(model)
+    (note,) = result.notes
+    assert note.kind is NoteKind.NEVER_MATCHES and "non-initial fragments" in note.text
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("fragmentOffsets", ["0-0"]),
+        ("fragmentOffsets", ["0-8191"]),
+        ("notFragmentOffsets", ["1-8191"]),
+        ("fragmentOffsets", []),
+    ],
+)
+def test_a_fragment_condition_that_initial_packets_meet_changes_nothing(
+    field: str, value: list[Any]
+) -> None:
+    rule = one(hs(ipProtocols=["TCP"], dstPorts=["22-22"], **{field: value}))
+    assert svc(rule) == "tcp/22" and rule.unmodelled == ()
+
+
+@pytest.mark.parametrize("value", [["a"], ["5-1"], ["1-2-3"], "1", [None]])
+def test_a_fragment_condition_that_cannot_be_read_is_unreadable(value: Any) -> None:
+    assert one(hs(fragmentOffsets=value)).unmodelled == (NOTE_UNREADABLE,)
+
+
+def test_the_nxos_shape_of_a_port_line_is_read_as_its_port() -> None:
+    # NX-OS: (fragments of any port) or (destination port), both after the protocol and addresses.
+    prefix = "org.batfish.datamodel.PrefixIpSpace"
+    cond = and_(
+        hs(
+            srcIps={"class": prefix, "prefix": "198.51.100.0/24"},
+            dstIps={"class": prefix, "prefix": "192.0.2.0/24"},
+            ipProtocols=["TCP"],
+        ),
+        or_(
+            hs(fragmentOffsets=["1-8191"]),
+            and_(simple("MatchDestinationPort", ports="22"), hs()),
+        ),
+    )
+    rule = one(cond)
+    assert rule.sources.describe() == "198.51.100.0/24"
+    assert rule.destinations.describe() == "192.0.2.0/24"
+    assert svc(rule) == "tcp/22" and rule.unmodelled == ()
+
+
+@pytest.mark.parametrize(
+    ("ports", "described"),
+    [
+        ("22", "tcp/22, udp/22"),
+        ("80-90,443", "tcp/80-90,443, udp/80-90,443"),
+        (" 22 , 23 ", "tcp/22-23, udp/22-23"),
+    ],
+)
+def test_a_destination_port_match_is_tcp_and_udp_on_those_ports(ports: str, described: str) -> None:
+    assert svc(one(simple("MatchDestinationPort", ports=ports))) == described
+
+
+@pytest.mark.parametrize("ports", ["", "0", "70000", "a", "5-1", "1-2-3", 22, None, "22,"])
+def test_a_destination_port_match_that_cannot_be_read_is_unreadable(ports: Any) -> None:
+    assert one(simple("MatchDestinationPort", ports=ports)).unmodelled == (NOTE_UNREADABLE,)
+
+
+def test_prefix_and_single_address_spaces_are_networks() -> None:
+    assert one(
+        src_ip({"class": CLS + "PrefixIpSpace", "prefix": "192.0.2.0/24"})
+    ).sources.describe() == ("192.0.2.0/24")
+    assert one(dst_ip({"class": CLS + "IpIpSpace", "ip": "192.0.2.7"})).destinations.describe() == (
+        "192.0.2.7/32"
+    )
+    assert one(
+        dst_ip({"class": CLS + "PrefixIpSpace", "prefix": "0.0.0.0/0"})
+    ).destinations.matches_any
 
 
 def test_a_header_field_nobody_knows_is_noted_not_ignored() -> None:
