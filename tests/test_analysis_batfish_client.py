@@ -1,3 +1,4 @@
+import copy
 import os
 import stat
 import sys
@@ -18,6 +19,7 @@ from terminus.analysis.batfish import (
     BatfishUnavailable,
     FileStatus,
     InitIssue,
+    InterfaceFilter,
     ParsedFile,
     load_batfish_options,
 )
@@ -64,6 +66,8 @@ class FakeSession:
     issue_frame: FakeFrame = field(default_factory=lambda: FakeFrame(ISSUE_COLUMNS, []))
     fail_upload: Exception | None = None
     asked: list[tuple[str, str | None, str | None]] = field(default_factory=list)
+    model_answer: Any = None
+    model_nodes: list[str] = field(default_factory=list)
 
     def list_networks(self) -> list[str]:
         return sorted(self.networks)
@@ -110,6 +114,10 @@ class FakeSession:
     def initIssues(self) -> "Asked":  # noqa: N802
         return Asked(self, "initIssues", self.issue_frame)
 
+    def viModel(self, nodes: str) -> "AskedModel":  # noqa: N802
+        self.model_nodes.append(nodes)
+        return AskedModel(self)
+
 
 @dataclass
 class Asked:
@@ -123,6 +131,15 @@ class Asked:
 
     def frame(self) -> FakeFrame:
         return self.table
+
+
+@dataclass
+class AskedModel:
+    session: FakeSession
+
+    def answer(self, snapshot: str | None = None) -> Any:
+        self.session.asked.append(("viModel", snapshot, self.session.network))
+        return self.session.model_answer
 
 
 class Harness:
@@ -631,3 +648,218 @@ def test_an_answer_with_too_many_rows_is_not_read(
     harness.session.status_frame = FakeFrame(STATUS_COLUMNS, [status_row()] * 3)
     with pytest.raises(BatfishAnswerError, match="rows"):
         harness.service.file_parse_status("terminus", SNAP)
+
+
+# -- one device's model -----------------------------------------------------------------------
+
+LINE = {
+    "class": "org.batfish.datamodel.ExprAclLine",
+    "action": "PERMIT",
+    "name": "permit tcp any host 192.0.2.9 eq 443",
+    "matchCondition": {"class": "org.batfish.datamodel.acl.TrueExpr"},
+    "traceElement": {"fragments": [{"text": "a long explanation"}]},
+    "vendorStructureId": {"filename": "configs/asa1.cfg"},
+}
+
+
+def answer(node: str = "asa1", **parts: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "name": node,
+        "routingPolicies": {"huge": {"not": "read"}},
+        "ipAccessLists": {"OUT": {"name": "OUT", "lines": [LINE]}},
+        "zones": {"dmz": {"name": "dmz", "interfaces": ["outside"]}},
+        "ipSpaces": {"web": {"class": "org.batfish.datamodel.EmptyIpSpace"}},
+        "interfaces": {
+            "outside": {
+                "postTransformationIncomingFilter": "OUT",
+                "preTransformationOutgoingFilter": "~COMBINED_OUTGOING_ACL~outside~",
+                "incomingFilter": None,
+                "firewallSessionInterfaceInfo": {"incomingAclName": None},
+            }
+        },
+    }
+    body.update(parts)
+    return {"answerElements": [{"class": "VIModelAnswerElement", "nodes": {node: body}}]}
+
+
+def test_the_wanted_parts_of_a_device_are_read(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer()
+    model = harness.service.device_model("terminus", SNAP, "asa1")
+    assert model.node == "asa1"
+    assert list(model.access_lists) == ["OUT"]
+    assert model.zones == {"dmz": {"name": "dmz", "interfaces": ["outside"]}}
+    assert list(model.ip_spaces) == ["web"]
+    assert model.filters == (
+        InterfaceFilter("outside", "in", "OUT"),
+        InterfaceFilter("outside", "out", "~COMBINED_OUTGOING_ACL~outside~"),
+    )
+
+
+def test_explanatory_text_is_dropped_and_other_parts_are_not_kept(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer()
+    model = harness.service.device_model("terminus", SNAP, "asa1")
+    line = model.access_lists["OUT"]["lines"][0]
+    assert "traceElement" not in line and "vendorStructureId" not in line
+    assert line["name"] == LINE["name"]
+    assert not hasattr(model, "routingPolicies")
+
+
+def test_the_question_names_exactly_one_device(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer("fw-1.example.com")
+    harness.service.device_model("terminus", SNAP, "fw-1.example.com")
+    assert harness.session.model_nodes == [r"/^fw\-1\.example\.com$/"]
+    assert ("viModel", SNAP, "terminus") in harness.session.asked
+
+
+def test_an_answer_for_another_device_is_refused(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer("other")
+    with pytest.raises(BatfishAnswerError, match="another device"):
+        harness.service.device_model("terminus", SNAP, "asa1")
+
+
+def test_the_answer_may_spell_the_name_in_another_case(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer("asa1")
+    assert harness.service.device_model("terminus", SNAP, "ASA1").node == "asa1"
+
+
+def test_an_answer_with_two_devices_is_refused(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    both = answer("asa1")
+    both["answerElements"][0]["nodes"]["asa2"] = {}
+    harness.session.model_answer = both
+    with pytest.raises(BatfishAnswerError, match="more than the one"):
+        harness.service.device_model("terminus", SNAP, "asa1")
+
+
+def test_an_answer_with_no_device_is_refused(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = {"answerElements": [{"nodes": {}}]}
+    with pytest.raises(BatfishAnswerError, match="no model"):
+        harness.service.device_model("terminus", SNAP, "asa1")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        [],
+        "text",
+        {},
+        {"answerElements": []},
+        {"answerElements": [{}]},
+        {"answerElements": [3]},
+    ],
+)
+def test_an_answer_of_the_wrong_shape_is_refused(harness: Harness, raw: Any) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = raw
+    with pytest.raises(BatfishAnswerError):
+        harness.service.device_model("terminus", SNAP, "asa1")
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {"ipAccessLists": []},
+        {"ipAccessLists": {"OUT": "text"}},
+        {"zones": {"z": []}},
+        {"ipSpaces": "x"},
+        {"interfaces": {"i": "x"}},
+        {"interfaces": {"i": {"incomingFilter": 3}}},
+        {"interfaces": {"i": {"incomingFilter": ["a"]}}},
+        {"ipAccessLists": {"x" * 256: {}}},
+        {"ipAccessLists": {"OUT": {"lines": [{"a": {1: "non-text key"}}]}}},
+        {"ipAccessLists": {"OUT": {"lines": [{"a": object()}]}}},
+        {"ipAccessLists": {"OUT": {"lines": [{"a": b"bytes"}]}}},
+    ],
+)
+def test_a_part_that_is_not_readable_refuses_the_answer(harness: Harness, part: Any) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer(**part)
+    with pytest.raises(BatfishAnswerError):
+        harness.service.device_model("terminus", SNAP, "asa1")
+
+
+def test_deeply_nested_answers_are_refused(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    deep: Any = {"class": "x"}
+    for _ in range(150):
+        deep = {"conjuncts": [deep]}
+    harness.session.model_answer = answer(ipAccessLists={"OUT": {"lines": [deep]}})
+    with pytest.raises(BatfishAnswerError, match="too large or too deeply"):
+        harness.service.device_model("terminus", SNAP, "asa1")
+
+
+def test_too_many_values_are_refused(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("terminus.analysis.batfish_client.MAX_JSON_NODES", 20)
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer()
+    with pytest.raises(BatfishAnswerError, match="too large"):
+        harness.service.device_model("terminus", SNAP, "asa1")
+
+
+def test_the_copy_is_independent_of_the_answer(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    raw = answer()
+    keep = copy.deepcopy(raw)
+    harness.session.model_answer = raw
+    model = harness.service.device_model("terminus", SNAP, "asa1")
+    raw["answerElements"][0]["nodes"]["asa1"]["zones"]["dmz"]["interfaces"].append("x")
+    assert model.zones["dmz"]["interfaces"] == ["outside"]
+    assert keep["answerElements"][0]["nodes"]["asa1"]["zones"]["dmz"]["interfaces"] == ["outside"]
+
+
+def test_a_device_without_these_parts_has_none(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = {"answerElements": [{"nodes": {"r": {"name": "r"}}}]}
+    model = harness.service.device_model("terminus", SNAP, "r")
+    assert (model.access_lists, model.zones, model.ip_spaces, model.filters) == ({}, {}, {}, ())
+
+
+def test_the_filters_of_every_interface_are_listed_once_in_order(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+    harness.session.model_answer = answer(
+        interfaces={
+            "b": {"incomingFilter": "A", "firewallSessionInterfaceInfo": {"incomingAclName": "A"}},
+            "a": {"outgoingFilter": "B", "firewallSessionInterfaceInfo": {"outgoingAclName": "C"}},
+        }
+    )
+    model = harness.service.device_model("terminus", SNAP, "asa1")
+    assert model.filters == (
+        InterfaceFilter("a", "out", "B"),
+        InterfaceFilter("a", "out", "C"),
+        InterfaceFilter("b", "in", "A"),
+    )
+
+
+@pytest.mark.parametrize("node", ["", "-x", "a b", "a/b", "a\n", ".x", "n" * 256, "a|b", "a(b"])
+def test_a_bad_device_name_is_refused_before_connecting(harness: Harness, node: str) -> None:
+    with pytest.raises(BatfishRefused):
+        harness.service.device_model("terminus", SNAP, node)
+    assert harness.sessions == []
+
+
+def test_a_bad_network_or_snapshot_is_refused_before_connecting(harness: Harness) -> None:
+    with pytest.raises(BatfishRefused):
+        harness.service.device_model("1bad", SNAP, "asa1")
+    with pytest.raises(BatfishRefused):
+        harness.service.device_model("terminus", "a/b", "asa1")
+    assert harness.sessions == []
+
+
+def test_a_model_question_failure_is_reported_by_class_only(harness: Harness) -> None:
+    harness.service.snapshot_names("terminus")
+
+    def boom(nodes: str) -> None:
+        raise KeyError(SECRET)
+
+    harness.session.viModel = boom  # type: ignore[method-assign,assignment]
+    with pytest.raises(BatfishFailed) as caught:
+        harness.service.device_model("terminus", SNAP, "asa1")
+    assert SECRET not in str(caught.value)
+    assert "KeyError" in str(caught.value)

@@ -10,6 +10,7 @@ from terminus.analysis.batfish import (
     BatfishRefused,
     BatfishService,
     BatfishUnavailable,
+    DeviceModel,
     FileStatus,
     InitIssue,
     ParsedFile,
@@ -79,6 +80,10 @@ class FakeBatfish:
     def init_issues(self, network: str, snapshot: str) -> Sequence[InitIssue]:
         self.calls.append("issues")
         return self.issues
+
+    def device_model(self, network: str, snapshot: str, node: str) -> DeviceModel:
+        self.calls.append("model")
+        return DeviceModel(node, {}, {}, {}, ())
 
     def delete_snapshot(self, network: str, snapshot: str) -> None:
         self.snapshots.pop((network, snapshot), None)
