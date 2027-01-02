@@ -27,6 +27,7 @@ from terminus.analysis.extract import (
     extract_rules,
     extract_snapshot,
 )
+from terminus.analysis.panos import extract_panos, extract_panos_snapshot
 from terminus.analysis.rules import (
     Action,
     AddressSet,
@@ -75,6 +76,8 @@ __all__ = [
     "ZoneSet",
     "assess_breadth",
     "extract_device",
+    "extract_panos",
+    "extract_panos_snapshot",
     "extract_rules",
     "extract_snapshot",
     "load_batfish_options",
