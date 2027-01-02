@@ -207,7 +207,7 @@ Batfish is never trusted to have understood a file. The result lists every devic
 
 The unrecognised lines themselves are kept as `issues` (file, line numbers, and the redacted line cut to 200 printable characters), for the dashboard's parse-coverage view. A snapshot is `fully_parsed` only when it has devices and no gaps.
 
-PAN-OS is a known gap today: collection stores the XML export, and Batfish reads only the `set` form of a PAN-OS configuration, so PAN-OS devices are reported as `partly_parsed` until collection or extraction handles them differently. That is reported, not hidden.
+PAN-OS is read differently. Collection stores the XML export, and Batfish reads only the `set` form of a PAN-OS configuration, so Batfish reports PAN-OS devices as `partly_parsed`. The gateway has no safe way to ask a PAN-OS device for the `set` form (the display format is changed with a `set` command, which the gateway never sends), so Terminus reads the rules of PAN-OS devices itself from the stored XML (see [PAN-OS rules](#pan-os-rules)). The coverage gap that Batfish reports for a PAN-OS device is therefore about Batfish's view only; it is still reported, not hidden, and findings must not treat it as a reason to skip the device.
 
 ### Extracting rules
 
@@ -220,7 +220,7 @@ Each line of a filter is a match expression: a tree of "and", "or" and "not" ove
 | Cisco IOS, NX-OS | Each ACL, with the ACL's name as the policy. NX-OS adds an alternative for non-initial fragments to every line with a port (see below). |
 | Cisco ASA | Each named ACL. The `access-group` is the interface's post-transformation incoming filter, which is how an ACL is found to be applied. |
 | Junos | Each zone-pair policy (`from-zone` to `to-zone`), with the two zones as the rule's zones; the condition on the incoming interface that Batfish adds is the source zone and is dropped. Named address-book entries and sets are resolved. |
-| PAN-OS | Not yet: see the known gap above. |
+| PAN-OS | Not from Batfish: read from the stored XML by Terminus itself, see [PAN-OS rules](#pan-os-rules). |
 
 Filters Batfish generates itself (their names start with `~`) are not policies, but are followed when a policy refers to them.
 
@@ -237,6 +237,26 @@ One reading is not wider: a condition that only non-initial fragments meet (frag
 **What is reported besides rules.** `Extraction.notes` holds plain sentences, never a quoted line of configuration. *Gaps* are things missing from the rules: a line with no action Terminus knows (`unreadable_line`), and a device whose model could not be read (`device_failed`, with the class name of the failure only). Information: a line that matches nothing as modelled (`never_matches`), a policy used for several zone pairs (`ambiguous_zones`), and **unbound policies** (`unbound_policy`): a filter that is applied to no interface, is no zone-pair policy and is reached from none that is. Its rules are still listed, since an ACL may be applied in a way Batfish does not model, and findings must say that such a rule is not known to be live. `Extraction.filters` lists where filters are applied, for the findings about interfaces and zones with no filter.
 
 **Limits.** Batfish models IPv4 only, so IPv6 rules are not extracted (an IPv6 address in a line is an unresolved name). Rules are read as first-match lists; the model does not work out what an earlier rule stops, and the default action at the end of a policy is not extracted yet. Address translation and routing are not applied here.
+
+### PAN-OS rules
+
+`extract_panos(device, xml)` and `extract_panos_snapshot(store, snapshot_id, devices)` give the same result type as the Batfish extraction (`Extraction`: rules and notes), for devices whose platform is PAN-OS. They read the redacted XML of the stored `running-config` (the API answer `<response><result><config>` or a bare `<config>`) and send nothing to Batfish or to a device. The XML is read by a strict, bounded reader (`terminus.analysis.panos_xml`): a document type declaration is refused, so no entity can be declared, and depth, element count, document size and the length of one text value are limited. A document that cannot be read, a configuration with no virtual system, or a device that cannot be read from the store is a gap (`device_failed`, with the reason and never any text of the document), never an empty rule list.
+
+For every virtual system the security rulebase is one policy (`<vsys> security rules`), in file order. What is read:
+
+- **Rules.** `from` and `to` zones, `source` and `destination` (with `negate-source` and `negate-destination`), `service`, `action` and `disabled`. `allow` is a permit; `deny`, `drop` and the three `reset-*` actions are denies; any other action is a gap and the rule is left out (its position is still counted, so the others keep their place). A rule that is turned off is kept and permits nothing.
+- **Addresses.** `ip-netmask` (an address with host bits, such as `192.0.2.77/24`, is the network that holds it), `ip-range`, and `ip-wildcard` when the mask has no gaps, IPv4 and IPv6 alike. Static address groups are followed to any depth; loops and repeats are harmless because each group is resolved from its own reach. A rule member that is not an object name but is written as an address, a network or a range is read as that. Objects of `shared` are visible everywhere and an object of the virtual system with the same name wins.
+- **Services.** Objects with TCP or UDP ports and service groups. `service-http` (TCP 80 and 8080) and `service-https` (TCP 443) exist without being in the configuration, unless the configuration defines a service with that name. `any` is every protocol and port.
+- **Zones** are the names on the rule, compared without regard to case by the rule model.
+
+**Wider, never narrower.** Whatever cannot be said exactly widens the rule and is named:
+
+- An FQDN object, a dynamic address group (members chosen by tags), an external list, a region, an undefined name, a value that is not what its element says, or a group that reaches no address at all is an *unresolved* name; the rule counts as wide. The same goes for a group or service expansion that reaches more than `MAX_EXPANSION` (100,000) names and for a set with more than 10,000 networks.
+- `application-default` depends on the application, so it is an unresolved service, even next to real ports; a service object that is named `application-default` does not replace that. A service with another protocol (for example SCTP) is unresolved; a port list that cannot be read means every port.
+- Conditions that are not applied are listed in the rule's `unmodelled`: the applications (up to five names are shown), the user, the URL category, HIP profiles, a schedule, a source port, and a rule type of `interzone` or `intrazone`.
+- A negated `any` is read as `any`. A missing source, destination, service or zone on a rule is read as `any`, and the rule says so.
+
+**Not read, and said so where Terminus can see it.** Rules pushed from Panorama (`pre-rulebase`, `post-rulebase` or `device-group` in the file) are a gap note. NAT, the default rules PAN-OS applies after the rulebase (`intrazone-default` allows and `interzone-default` denies, unless the configuration overrides them), profiles and security profiles are not read, and nor is the mapping of interfaces to zones. `Extraction.filters` and `Extraction.unbound` are empty for PAN-OS. Batfish's coverage report for a PAN-OS device (above) still says `partly_parsed`.
 
 ## The four finding families
 
